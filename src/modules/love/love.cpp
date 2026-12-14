@@ -162,6 +162,8 @@ extern "C"
 	extern int luaopen_love_window(lua_State*);
 #endif
 	extern int luaopen_lovex_tiled(lua_State*);
+	extern int luaopen_lovex_math(lua_State*);
+	extern int luaopen_lovex_aabb(lua_State*);
 	extern int luaopen_love_nogame(lua_State*);
 	extern int luaopen_love_arg(lua_State*);
 	extern int luaopen_love_callbacks(lua_State*);
@@ -535,7 +537,13 @@ int luaopen_love(lua_State *L)
 	love::luax_insistglobal(L, "love");
 
 	// The optional lovex helpers live in their own namespace and are real modules.
+	love::luax_preload(L, luaopen_lovex_math, "lovex.math");
+	love::luax_preload(L, luaopen_lovex_aabb, "lovex.aabb");
 	love::luax_preload(L, luaopen_lovex_tiled, "lovex.tiled");
+	love::luax_require(L, "lovex.math");
+	lua_pop(L, 1);
+	love::luax_require(L, "lovex.aabb");
+	lua_pop(L, 1);
 	love::luax_require(L, "lovex.tiled");
 	lua_pop(L, 1);
 

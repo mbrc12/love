@@ -840,10 +840,18 @@ target_link_libraries(love_math PUBLIC
 #
 
 add_library(love_lovex STATIC
+	src/modules/lovex/Aabb.h
+	src/modules/lovex/AabbWorld.cpp
+	src/modules/lovex/AabbWorld.h
 	src/modules/lovex/Tiled.cpp
 	src/modules/lovex/Tiled.h
 	src/modules/lovex/TiledImageLoader.cpp
 	src/modules/lovex/TiledImageLoader.h
+	src/modules/lovex/Vec.h
+	src/modules/lovex/wrap_Aabb.cpp
+	src/modules/lovex/wrap_Aabb.h
+	src/modules/lovex/wrap_Math.cpp
+	src/modules/lovex/wrap_Math.h
 	src/modules/lovex/wrap_Tiled.cpp
 	src/modules/lovex/wrap_Tiled.h
 )
