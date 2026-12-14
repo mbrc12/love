@@ -194,14 +194,6 @@ static DoneAction runlove(int argc, char **argv, int &retval, love::Variant &res
 	lua_State *L = luaL_newstate();
 	luaL_openlibs(L);
 
-	// LuaJIT-specific setup needs to be done as early as possible - before
-	// get_app_arguments because that loads external library code. This is also
-	// loaded inside love's Lua threads. Note that it doesn't use the love table.
-	love_preload(L, luaopen_love_jitsetup, "love.jitsetup");
-	lua_getglobal(L, "require");
-	lua_pushstring(L, "love.jitsetup");
-	lua_call(L, 1, 0);
-
 #ifdef LOVE_LEGENDARY_APP_ARGV_HACK
 	int hack_argc = 0;
 	char **hack_argv = nullptr;
@@ -271,8 +263,10 @@ static DoneAction runlove(int argc, char **argv, int &retval, love::Variant &res
 		lua_State *L = static_cast<lua_State *>(arg);
 		int stackpos = lua_gettop(L);
 
-		if (lua_resume(L, 0) == LUA_YIELD) {
-			lua_pop(L, lua_gettop(L) - stackpos);
+		// Lua 5.4+ takes the resuming thread and an out-parameter for the result count.
+		int nres = 0;
+		if (lua_resume(L, nullptr, 0, &nres) == LUA_YIELD) {
+			lua_pop(L, nres);
 		} else {
 			emscripten_cancel_main_loop();
 		};

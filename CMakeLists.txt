@@ -82,22 +82,6 @@ else()
 endif()
 
 
-if(APPLE)
-	set(LOVE_DEFAULT_JIT FALSE)
-else()
-	set(LOVE_DEFAULT_JIT TRUE)
-endif()
-
-option(LOVE_JIT "Use LuaJIT" ${LOVE_DEFAULT_JIT})
-
-if(LOVE_JIT)
-	if(APPLE)
-		message(WARNING "JIT not supported yet on Mac.")
-	endif()
-	message(STATUS "LuaJIT: Enabled")
-else()
-	message(STATUS "LuaJIT: Disabled")
-endif()
 
 message(STATUS "Target platform: ${LOVE_TARGET_PLATFORM}")
 
@@ -146,24 +130,13 @@ if(MEGA)
 	target_link_libraries(lovedep::Ogg INTERFACE ${MEGA_LIBOGG})
 	target_link_libraries(lovedep::Zlib INTERFACE ${MEGA_ZLIB})
 
-	if(LOVE_JIT)
-		target_include_directories(lovedep::Lua INTERFACE ${MEGA_LUAJIT_INCLUDE})
-		target_link_libraries(lovedep::Lua INTERFACE ${MEGA_LUAJIT_LIB})
-		set(LOVE_EXTRA_DLLS ${LOVE_EXTRA_DLLS} ${MEGA_LUAJIT_DLL})
-		set(LOVE_EXTRA_DEPENDECIES luajit)
-		set(LOVE_MOVE_DLLS
-			${LOVE_MOVE_DLLS}
-			${MEGA_LUAJIT_DLL}
-		)
-	else()
-		# MEGA_LUA51 is a CMake target, so includes are handled
-		# automatically.
-		target_link_libraries(lovedep::Lua INTERFACE ${MEGA_LUA51})
-		set(LOVE_MOVE_DLLS
-			${LOVE_MOVE_DLLS}
-			${MEGA_LUA51}
-		)
-	endif()
+	# MEGA_LUA is a CMake target, so includes are handled
+	# automatically.
+	target_link_libraries(lovedep::Lua INTERFACE ${MEGA_LUA51})
+	set(LOVE_MOVE_DLLS
+		${LOVE_MOVE_DLLS}
+		${MEGA_LUA51}
+	)
 else()
 	if(MSVC OR ANDROID)
 		message(FATAL_ERROR "
@@ -211,15 +184,9 @@ Please see https://github.com/love2d/megasource
 	target_include_directories(lovedep::Zlib INTERFACE ${ZLIB_INCLUDE_DIRS})
 	target_link_libraries(lovedep::Zlib INTERFACE ${ZLIB_LIBRARY})
 
-	if(LOVE_JIT)
-		find_package(LuaJIT REQUIRED)
-		target_include_directories(lovedep::Lua INTERFACE ${LUAJIT_INCLUDE_DIR})
-		target_link_libraries(lovedep::Lua INTERFACE ${LUAJIT_LIBRARY})
-	else()
-		find_package(Lua51 REQUIRED)
-		target_include_directories(lovedep::Lua INTERFACE ${LUA_INCLUDE_DIR})
-		target_link_libraries(lovedep::Lua INTERFACE ${LUA_LIBRARY})
-	endif()
+	find_package(Lua55 REQUIRED)
+	target_include_directories(lovedep::Lua INTERFACE ${LUA55_INCLUDE_DIR})
+	target_link_libraries(lovedep::Lua INTERFACE ${LUA55_LIBRARY})
 endif()
 
 ###
@@ -1606,19 +1573,6 @@ else()
 endif()
 
 #
-# APIs from Lua 5.3
-#
-
-add_library(love_3p_lua53
-	src/libraries/lua53/lprefix.h
-	src/libraries/lua53/lstrlib.c
-	src/libraries/lua53/lstrlib.h
-	src/libraries/lua53/lutf8lib.c
-	src/libraries/lua53/lutf8lib.h
-)
-target_link_libraries(love_3p_lua53 lovedep::Lua)
-
-#
 # Lua HTTPS
 #
 
@@ -1913,7 +1867,6 @@ add_library(liblove SHARED
 	src/modules/love/arg.lua
 	src/modules/love/boot.lua
 	src/modules/love/callbacks.lua
-	src/modules/love/jitsetup.lua
 	src/scripts/nogame.lua
 )
 set_target_properties(liblove PROPERTIES
@@ -1952,7 +1905,6 @@ set(LIBLOVE_LIBRARIES
 	love_3p_glslang
 	love_3p_lodepng
 	love_3p_luasocket
-	love_3p_lua53
 	love_3p_luahttps
 	love_3p_lz4
 	love_3p_noise1234

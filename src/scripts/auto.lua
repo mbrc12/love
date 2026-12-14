@@ -76,8 +76,9 @@ local function auto(name)
 	--create an output string
 	local out_data = ""
 	--go through the input file line-by-line
-	for line in src_file:lines() do
-		line = line:gsub("\r", "")
+	for rawline in src_file:lines() do
+		-- Lua 5.5 makes for-loop control variables read only, hence the copy.
+		local line = rawline:gsub("\r", "")
 		--if the line is non-empty
 		if #line > 0 then
 			--set the counter to -1

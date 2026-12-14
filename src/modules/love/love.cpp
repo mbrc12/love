@@ -54,10 +54,6 @@
 #ifdef LOVE_ENABLE_ENET
 #	include "libraries/enet/lua-enet.h"
 #endif
-#ifdef LOVE_ENABLE_LUA53
-#	include "libraries/lua53/lutf8lib.h"
-#endif
-
 // For love::graphics::setGammaCorrect.
 #ifdef LOVE_ENABLE_GRAPHICS
 #	include "graphics/Graphics.h"
@@ -97,10 +93,6 @@ static const char callbacks_lua[] =
 
 static const char boot_lua[] =
 #include "boot.lua"
-;
-
-static const char jit_setup_lua[] =
-#include "jitsetup.lua"
 ;
 
 // All modules define a c-accessible luaopen
@@ -169,7 +161,6 @@ extern "C"
 	extern int luaopen_love_window(lua_State*);
 #endif
 	extern int luaopen_love_nogame(lua_State*);
-	extern int luaopen_love_jitsetup(lua_State*);
 	extern int luaopen_love_arg(lua_State*);
 	extern int luaopen_love_callbacks(lua_State*);
 	extern int luaopen_love_boot(lua_State*);
@@ -241,7 +232,6 @@ static const luaL_Reg modules[] = {
 	{ "love.window", luaopen_love_window },
 #endif
 	{ "love.nogame", luaopen_love_nogame },
-	{ "love.jitsetup", luaopen_love_jitsetup },
 	{ "love.arg", luaopen_love_arg },
 	{ "love.callbacks", luaopen_love_callbacks },
 	{ "love.boot", luaopen_love_boot },
@@ -657,9 +647,6 @@ int luaopen_love(lua_State *L)
 #ifdef LOVE_ENABLE_ENET
 	love::luax_preload(L, luaopen_enet, "enet");
 #endif
-#ifdef LOVE_ENABLE_LUA53
-	love::luax_preload(L, luaopen_luautf8, "utf8");
-#endif
 #ifdef LOVE_ENABLE_LUAHTTPS
 	love::luax_preload(L, luaopen_https, "https");
 #endif
@@ -781,14 +768,6 @@ int w__openConsole(lua_State *L)
 int luaopen_love_nogame(lua_State *L)
 {
 	if (luaL_loadbuffer(L, (const char *)love::nogame_lua, sizeof(love::nogame_lua), "=[love \"nogame.lua\"]") == 0)
-		lua_call(L, 0, 1);
-
-	return 1;
-}
-
-int luaopen_love_jitsetup(lua_State *L)
-{
-	if (luaL_loadbuffer(L, jit_setup_lua, sizeof(jit_setup_lua), "=[love \"jitsetup.lua\"]") == 0)
 		lua_call(L, 0, 1);
 
 	return 1;
