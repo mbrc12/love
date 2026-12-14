@@ -22,6 +22,12 @@
 #include "wrap_Math.h"
 #include "AabbWorld.h"
 
+// LOVE
+#include "common/Color.h"
+#include "common/Module.h"
+#include "graphics/Graphics.h"
+#include "math/Transform.h"
+
 // STD
 #include <cmath>
 #include <cstdio>
@@ -421,6 +427,59 @@ int w_raycast(lua_State *L)
 	return 2;
 }
 
+// --- debugDraw helpers ----------------------------------------------------------------------
+
+graphics::Graphics *getGraphics(lua_State *L)
+{
+	auto gfx = Module::getInstance<graphics::Graphics>(Module::M_GRAPHICS);
+	if (gfx == nullptr || !gfx->isCreated())
+		luaL_error(L, "Drawing requires a created love.graphics module");
+	return gfx;
+}
+
+Colorf readColor(lua_State *L, int idx, const char *key)
+{
+	idx = lua_absindex(L, idx);
+	if (!lua_istable(L, idx))
+	{
+		luaL_error(L, "colors.%s must be a {r, g, b, a?} table", key);
+		return Colorf();
+	}
+
+	lua_rawgeti(L, idx, 1);
+	lua_rawgeti(L, idx, 2);
+	lua_rawgeti(L, idx, 3);
+	lua_rawgeti(L, idx, 4);
+	Colorf c;
+	c.r = (float) luaL_checknumber(L, -4);
+	c.g = (float) luaL_checknumber(L, -3);
+	c.b = (float) luaL_checknumber(L, -2);
+	c.a = (float) luaL_optnumber(L, -1, 1.0);
+	lua_pop(L, 4);
+	return c;
+}
+
+Colorf readColorField(lua_State *L, int colorsIdx, const char *primary, const char *alias, Colorf fallback)
+{
+	if (colorsIdx == 0)
+		return fallback;
+
+	lua_getfield(L, colorsIdx, primary);
+	if (lua_isnil(L, -1) && alias != nullptr)
+	{
+		lua_pop(L, 1);
+		lua_getfield(L, colorsIdx, alias);
+	}
+	if (lua_isnil(L, -1))
+	{
+		lua_pop(L, 1);
+		return fallback;
+	}
+	Colorf c = readColor(L, -1, primary);
+	lua_pop(L, 1);
+	return c;
+}
+
 // --- World ----------------------------------------------------------------------------------
 
 World *checkWorld(lua_State *L, int idx)
@@ -579,6 +638,42 @@ int w_World_raycast(lua_State *L)
 	return 3;
 }
 
+int w_World_debugDraw(lua_State *L)
+{
+	World *world = checkWorld(L, 1);
+
+	const math::Transform *transform = nullptr;
+	int colorsIdx = 0;
+
+	if (!lua_isnoneornil(L, 2))
+	{
+		if (luax_istype(L, 2, math::Transform::type))
+			transform = luax_checktype<math::Transform>(L, 2);
+		else if (lua_istable(L, 2))
+			colorsIdx = 2;
+		else
+			return luaL_error(L, "debugDraw expects a love.math.Transform, a colors table, or nil");
+	}
+
+	if (!lua_isnoneornil(L, 3))
+	{
+		if (!lua_istable(L, 3))
+			return luaL_error(L, "debugDraw colors must be a table");
+		if (colorsIdx == 0)
+			colorsIdx = 3;
+	}
+
+	DebugDrawColors colors;
+	colors.grid = readColorField(L, colorsIdx, "grid", nullptr, colors.grid);
+	colors.enabled = readColorField(L, colorsIdx, "enabled", "box", colors.enabled);
+	colors.disabled = readColorField(L, colorsIdx, "disabled", nullptr, colors.disabled);
+	colors.large = readColorField(L, colorsIdx, "large", nullptr, colors.large);
+	colors.largeDisabled = readColorField(L, colorsIdx, "largeDisabled", nullptr, colors.largeDisabled);
+
+	world->debugDraw(getGraphics(L), transform != nullptr ? &transform->getMatrix() : nullptr, colors);
+	return 0;
+}
+
 // --- Body -----------------------------------------------------------------------------------
 
 Body *bodyFromIndex(lua_State *L)
@@ -729,6 +824,7 @@ const luaL_Reg worldFunctions[] = {
 	{"move", w_World_move},
 	{"query", w_World_query},
 	{"raycast", w_World_raycast},
+	{"debugDraw", w_World_debugDraw},
 	{0, 0}
 };
 

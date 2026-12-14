@@ -22,6 +22,8 @@
 
 // LOVE
 #include "common/runtime.h"
+#include "common/Color.h"
+#include "common/Matrix.h"
 #include "common/Object.h"
 #include "common/Reference.h"
 #include "Aabb.h"
@@ -33,10 +35,23 @@
 
 namespace love
 {
+
+class Matrix4;
+namespace graphics { class Graphics; }
+
 namespace lovex
 {
 
 class World;
+
+struct DebugDrawColors
+{
+	Colorf grid = Colorf(0.25f, 0.75f, 1.0f, 0.25f);
+	Colorf enabled = Colorf(0.2f, 1.0f, 0.4f, 0.9f);
+	Colorf disabled = Colorf(0.6f, 0.6f, 0.6f, 0.5f);
+	Colorf large = Colorf(1.0f, 0.6f, 0.1f, 0.9f);
+	Colorf largeDisabled = Colorf(0.6f, 0.4f, 0.2f, 0.5f);
+};
 
 class Body : public Object
 {
@@ -120,6 +135,10 @@ public:
 	void query(const Aabb &box, uint32_t mask, std::vector<Body *> &out);
 
 	bool raycast(double ox, double oy, double dx, double dy, double limit, uint32_t mask, Hit &out);
+
+	// Draws the occupied grid cells and every body box with love.graphics rectangles.
+	// The optional transform applies on top of the current graphics transform.
+	void debugDraw(graphics::Graphics *gfx, const Matrix4 *transform, const DebugDrawColors &colors);
 
 private:
 

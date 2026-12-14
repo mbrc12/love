@@ -19,6 +19,7 @@
  **/
 
 #include "AabbWorld.h"
+#include "graphics/Graphics.h"
 
 // STD
 #include <algorithm>
@@ -451,6 +452,42 @@ bool World::raycast(double ox, double oy, double dx, double dy, double limit, ui
 	out.nx = bestNx;
 	out.ny = bestNy;
 	return true;
+}
+
+void World::debugDraw(graphics::Graphics *gfx, const Matrix4 *transform, const DebugDrawColors &colors)
+{
+	gfx->push(graphics::Graphics::STACK_ALL);
+	if (transform != nullptr)
+		gfx->applyTransform(*transform);
+	gfx->setLineWidth(1.0f);
+
+	// Occupied hull cells.
+	gfx->setColor(colors.grid);
+	for (const auto &entry : cells)
+	{
+		uint64_t key = entry.first;
+		int32_t cx = (int32_t) (key >> 32);
+		int32_t cy = (int32_t) (key & 0xFFFFFFFFu);
+		float x = (float) ((double) cx * (double) cellSize);
+		float y = (float) ((double) cy * (double) cellSize);
+		gfx->rectangle(graphics::Graphics::DRAW_LINE, x, y, (float) cellSize, (float) cellSize);
+	}
+
+	// Bodies: small bodies in their enabled/disabled colour, large bodies in the large colour.
+	for (Body *body : bodies)
+	{
+		if (body->destroyed)
+			continue;
+		if (body->large)
+			gfx->setColor(body->enabled ? colors.large : colors.largeDisabled);
+		else
+			gfx->setColor(body->enabled ? colors.enabled : colors.disabled);
+		gfx->rectangle(graphics::Graphics::DRAW_LINE,
+			(float) body->box.x, (float) body->box.y,
+			(float) body->box.w, (float) body->box.h);
+	}
+
+	gfx->pop();
 }
 
 } // lovex

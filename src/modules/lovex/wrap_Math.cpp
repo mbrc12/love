@@ -253,6 +253,14 @@ int vecEq(lua_State *L)
 }
 
 template <size_t N>
+int vecCopy(lua_State *L)
+{
+	const Vec<N> *a = check<N>(L, 1);
+	pushRaw(L, *a);
+	return 1;
+}
+
+template <size_t N>
 int vecToString(lua_State *L)
 {
 	const Vec<N> *v = check<N>(L, 1);
@@ -433,6 +441,7 @@ template <>
 const luaL_Reg *methodsFor<2>()
 {
 	static const luaL_Reg methods[] = {
+		{"copy", vecCopy<2>},
 		{"length", vecLength<2>},
 		{"lengthSquared", vecLengthSquared<2>},
 		{"dot", vecDot<2>},
@@ -458,6 +467,7 @@ template <>
 const luaL_Reg *methodsFor<3>()
 {
 	static const luaL_Reg methods[] = {
+		{"copy", vecCopy<3>},
 		{"length", vecLength<3>},
 		{"lengthSquared", vecLengthSquared<3>},
 		{"dot", vecDot<3>},
@@ -483,6 +493,7 @@ template <>
 const luaL_Reg *methodsFor<4>()
 {
 	static const luaL_Reg methods[] = {
+		{"copy", vecCopy<4>},
 		{"length", vecLength<4>},
 		{"lengthSquared", vecLengthSquared<4>},
 		{"dot", vecDot<4>},
