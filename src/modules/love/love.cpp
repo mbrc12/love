@@ -95,6 +95,10 @@ static const char boot_lua[] =
 #include "boot.lua"
 ;
 
+static const char lovex_tiled_lua[] =
+#include "../lovex/tiled.lua"
+;
+
 // All modules define a c-accessible luaopen
 // so let's make use of those, instead
 // of addressing implementations directly.
@@ -531,6 +535,19 @@ int luaopen_love(lua_State *L)
 	love::luax_insistpinnedthread(L);
 
 	love::luax_insistglobal(L, "love");
+
+	// The optional lovex helpers live in their own namespace.
+	lua_getglobal(L, "lovex");
+	if (lua_isnil(L, -1))
+	{
+		lua_pop(L, 1);
+		lua_newtable(L);
+	}
+	if (luaL_loadbuffer(L, lovex_tiled_lua, sizeof(lovex_tiled_lua) - 1, "=[lovex tiled]") != LUA_OK)
+		return lua_error(L);
+	lua_call(L, 0, 1);
+	lua_setfield(L, -2, "tiled");
+	lua_setglobal(L, "lovex");
 
 	// Set version information.
 	lua_pushstring(L, love::VERSION);
