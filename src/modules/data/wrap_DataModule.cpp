@@ -27,9 +27,6 @@
 #include "DataModule.h"
 #include "common/b64.h"
 
-// Lua 5.3
-#include "libraries/lua53/lstrlib.h"
-
 // C
 #include <cmath>
 #include <iostream>
@@ -351,68 +348,94 @@ int w_hash(lua_State *L)
 	return 1;
 }
 
+// love.data.pack and friends are thin wrappers around Lua's own string.pack
+// family. LÖVE used to bundle a backport of it for Lua 5.1; from 5.3 on it is
+// part of the standard library, so the backport is gone.
+static void pushStringLibFunction(lua_State *L, const char *name)
+{
+	lua_getglobal(L, "string");
+	lua_getfield(L, -1, name);
+	lua_remove(L, -2);
+}
+
 int w_pack(lua_State *L)
 {
+	ByteData *bytedata = nullptr;
+	size_t offset = 0;
+	int fmtindex = 2;
+
 	if (luax_istype(L, 1, ByteData::type))
 	{
-		ByteData *d = luax_checkbytedata(L, 1);
-		size_t offset = (size_t) luaL_checknumber(L, 2);
-		const char *fmt = luaL_checkstring(L, 3);
+		bytedata = luax_checkbytedata(L, 1);
+		offset = (size_t) luaL_checknumber(L, 2);
+		luaL_checkstring(L, 3);
+		fmtindex = 3;
+	}
+	else
+		luaL_checkstring(L, 2);
 
-		luaL_Buffer_53 b;
-		lua53_str_pack(L, fmt, 4, &b);
+	// string.pack(fmt, ...) with the arguments exactly as the caller passed them.
+	pushStringLibFunction(L, "pack");
+	lua_insert(L, fmtindex);
+	lua_call(L, lua_gettop(L) - fmtindex, 1);
 
-		if (offset + b.nelems > d->getSize())
-		{
-			lua53_cleanupbuffer(&b);
+	size_t packedlen = 0;
+	const char *packed = lua_tolstring(L, -1, &packedlen);
+
+	if (bytedata != nullptr)
+	{
+		if (offset + packedlen > bytedata->getSize())
 			return luaL_error(L, "The given byte offset and pack format parameters do not fit within the ByteData's size.");
-		}
 
-		memcpy((uint8 *) d->getData() + offset, b.ptr, b.nelems);
-
-		lua53_cleanupbuffer(&b);
-		luax_pushtype(L, Data::type, d);
+		memcpy((uint8 *) bytedata->getData() + offset, packed, packedlen);
+		lua_pop(L, 1);
+		luax_pushtype(L, Data::type, bytedata);
 		return 1;
 	}
 
-	ContainerType ctype = luax_checkcontainertype(L, 1);
-	const char *fmt = luaL_checkstring(L, 2);
-	luaL_Buffer_53 b;
-	lua53_str_pack(L, fmt, 3, &b);
-
-	if (ctype == CONTAINER_DATA)
+	if (luax_checkcontainertype(L, 1) == CONTAINER_DATA)
 	{
 		Data *d = nullptr;
-		luax_catchexcept(L, [&]() { d = instance()->newByteData(b.nelems); });
-		memcpy(d->getData(), b.ptr, d->getSize());
+		luax_catchexcept(L, [&]() { d = instance()->newByteData(packedlen); });
+		memcpy(d->getData(), packed, packedlen);
+		lua_pop(L, 1);
 
-		lua53_cleanupbuffer(&b);
 		luax_pushtype(L, Data::type, d);
 		d->release();
 	}
-	else
-		lua53_pushresult(&b);
 
 	return 1;
 }
 
 int w_unpack(lua_State *L)
 {
-	const char *fmt = luaL_checkstring(L, 1);
-
-	const char *data = nullptr;
-	size_t datasize = 0;
+	luaL_checkstring(L, 1);
 
 	if (luax_istype(L, 2, Data::type))
 	{
 		Data *d = luax_checkdata(L, 2);
-		data = (const char *) d->getData();
-		datasize = d->getSize();
+		lua_pushlstring(L, (const char *) d->getData(), d->getSize());
+		lua_replace(L, 2);
 	}
 	else
-		data = luaL_checklstring(L, 2, &datasize);
+		luaL_checklstring(L, 2, nullptr);
 
-	return lua53_str_unpack(L, fmt, data, datasize, 2, 3);
+	pushStringLibFunction(L, "unpack");
+	lua_insert(L, 1);
+	lua_call(L, lua_gettop(L) - 1, LUA_MULTRET);
+
+	return lua_gettop(L);
+}
+
+int w_getPackedSize(lua_State *L)
+{
+	luaL_checkstring(L, 1);
+
+	pushStringLibFunction(L, "packsize");
+	lua_insert(L, 1);
+	lua_call(L, lua_gettop(L) - 1, 1);
+
+	return 1;
 }
 
 // List of functions to wrap.
@@ -428,7 +451,7 @@ static const luaL_Reg functions[] =
 
 	{ "pack", w_pack },
 	{ "unpack", w_unpack },
-	{ "getPackedSize", lua53_str_packsize },
+	{ "getPackedSize", w_getPackedSize },
 
 	{ 0, 0 }
 };

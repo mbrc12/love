@@ -283,8 +283,9 @@ function love.errorhandler(msg)
 
 	for l in trace:gmatch("([^\n]+)") do
 		if not l:match("boot.lua") then
-			l = l:gsub("stack traceback:", "Traceback\n")
-			table.insert(err, l)
+			-- Lua 5.5 makes for-loop control variables read only, hence the copy.
+			local line = l:gsub("stack traceback:", "Traceback\n")
+			table.insert(err, line)
 		end
 	end
 
