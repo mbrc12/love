@@ -235,7 +235,7 @@ vec4 love_clipSpaceTransform(vec4 clipPosition) {
 }
 )";
 
-static const char vertex_main[] = R"(
+static const char vertex_main_header[] = R"(
 layout (location = 0) in vec4 VertexPosition;
 layout (location = 1) in vec4 VertexTexCoord;
 layout (location = 2) in vec4 VertexColor;
@@ -244,7 +244,9 @@ out vec4 VaryingTexCoord;
 out vec4 VaryingColor;
 
 vec4 position(mat4 clipSpaceFromLocal, vec4 localPosition);
+)";
 
+static const char vertex_main[] = R"(
 void main() {
 	VaryingTexCoord = VertexTexCoord;
 	VaryingColor = gammaCorrectColor(VertexColor) * ConstantColor;
@@ -253,9 +255,11 @@ void main() {
 }
 )";
 
-static const char vertex_main_raw[] = R"(
+static const char vertex_main_raw_header[] = R"(
 void vertexmain();
+)";
 
+static const char vertex_main_raw[] = R"(
 void main() {
 	vertexmain();
 	love_Position = love_clipSpaceTransform(love_Position);
@@ -300,7 +304,7 @@ vec4 VideoTexel(vec2 texcoords) {
 }
 )";
 
-static const char pixel_main[] = R"(
+static const char pixel_main_header[] = R"(
 layout (location = 0) out vec4 love_PixelColor;
 
 uniform sampler2D MainTex;
@@ -308,13 +312,15 @@ in highp vec4 VaryingTexCoord;
 in mediump vec4 VaryingColor;
 
 vec4 effect(vec4 vcolor, Image tex, vec2 texcoord, vec2 pixcoord);
+)";
 
+static const char pixel_main[] = R"(
 void main() {
 	love_PixelColor = effect(VaryingColor, MainTex, VaryingTexCoord.st, love_PixelCoord);
 }
 )";
 
-static const char pixel_main_custom[] = R"(
+static const char pixel_main_custom_header[] = R"(
 // Some drivers seem to make the pixel shader do more work when multiple
 // pixel shader outputs are defined, even when only one is actually used.
 // TODO: We should use reflection or something instead of this, to determine
@@ -336,15 +342,19 @@ in highp vec4 VaryingTexCoord;
 in mediump vec4 VaryingColor;
 
 void effect();
+)";
 
+static const char pixel_main_custom[] = R"(
 void main() {
 	effect();
 }
 )";
 
-static const char pixel_main_raw[] = R"(
+static const char pixel_main_raw_header[] = R"(
 void pixelmain();
+)";
 
+static const char pixel_main_raw[] = R"(
 void main() {
 	pixelmain();
 }
@@ -372,6 +382,9 @@ void main() {
 }
 )";
 
+static const char empty[] = R"(
+)";
+
 struct StageInfo
 {
 	const char *name;
@@ -388,6 +401,13 @@ static const StageInfo stageInfo[] =
 	{ "VERTEX", vertex_header, render_uniforms, vertex_functions, vertex_main, vertex_main, vertex_main_raw },
 	{ "PIXEL", pixel_header, render_uniforms, pixel_functions, pixel_main, pixel_main_custom, pixel_main_raw },
 	{ "COMPUTE", compute_header, compute_uniforms, compute_functions, compute_main, compute_main, compute_main },
+};
+
+static const StageInfo stageInfo_header[] =
+{
+	{ "VERTEX", empty, empty, empty, vertex_main_header, vertex_main_header, vertex_main_raw_header },
+	{ "PIXEL", empty, empty, empty, pixel_main_header, pixel_main_custom_header, pixel_main_raw_header },
+	{ "COMPUTE", empty, empty, empty, empty, empty, empty },
 };
 
 static_assert((sizeof(stageInfo) / sizeof(StageInfo)) == SHADERSTAGE_MAX_ENUM, "Stages array size must match ShaderStage enum.");
@@ -608,6 +628,7 @@ std::string Shader::createShaderStageCode(Graphics *gfx, ShaderStageType stage, 
 	Language lang = info.language;
 
 	glsl::StageInfo stageinfo = glsl::stageInfo[stage];
+	glsl::StageInfo stageinfo_header = glsl::stageInfo_header[stage];
 
 	std::stringstream ss;
 
@@ -635,6 +656,18 @@ std::string Shader::createShaderStageCode(Graphics *gfx, ShaderStageType stage, 
 	ss << stageinfo.functions;
 
 	if (info.stages[stage] == ENTRYPOINT_HIGHLEVEL)
+		ss << stageinfo_header.main;
+	else if (info.stages[stage] == ENTRYPOINT_CUSTOM)
+		ss << stageinfo_header.main_custom;
+	else if (info.stages[stage] == ENTRYPOINT_RAW)
+		ss << stageinfo_header.main_raw;
+	else
+		throw love::Exception("Unknown shader entry point %d", info.stages[stage]);
+
+	ss << "#line 1\n";
+	ss << code;
+
+	if (info.stages[stage] == ENTRYPOINT_HIGHLEVEL)
 		ss << stageinfo.main;
 	else if (info.stages[stage] == ENTRYPOINT_CUSTOM)
 		ss << stageinfo.main_custom;
@@ -642,8 +675,6 @@ std::string Shader::createShaderStageCode(Graphics *gfx, ShaderStageType stage, 
 		ss << stageinfo.main_raw;
 	else
 		throw love::Exception("Unknown shader entry point %d", info.stages[stage]);
-	ss << "#line 1\n";
-	ss << code;
 
 	return ss.str();
 }

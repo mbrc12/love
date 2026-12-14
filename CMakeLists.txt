@@ -113,9 +113,7 @@ if(MEGA)
 		${MEGA_OPENAL}
 	)
 
-	# LOVE_EXTRA_DLLS are non-runtime DLLs which should be bundled with the
-	# love binary in installers, etc. It's only needed for external
-	# (non-CMake) targets, i.e. LuaJIT.
+	# LOVE_EXTRA_DLLS are non-runtime DLLs bundled with the executable.
 	if(NOT DEFINED LOVE_EXTRA_DLLS)
 		set(LOVE_EXTRA_DLLS)
 	endif()
@@ -132,10 +130,10 @@ if(MEGA)
 
 	# MEGA_LUA is a CMake target, so includes are handled
 	# automatically.
-	target_link_libraries(lovedep::Lua INTERFACE ${MEGA_LUA51})
+	target_link_libraries(lovedep::Lua INTERFACE ${MEGA_LUA55})
 	set(LOVE_MOVE_DLLS
 		${LOVE_MOVE_DLLS}
-		${MEGA_LUA51}
+		${MEGA_LUA55}
 	)
 else()
 	if(MSVC OR ANDROID)
@@ -610,69 +608,80 @@ add_library(love_graphics_opengl STATIC
 	src/modules/graphics/opengl/Texture.cpp
 	src/modules/graphics/opengl/Texture.h
 )
+
 target_link_libraries(love_graphics_opengl PUBLIC
 	lovedep::SDL
 )
 
 add_library(love_graphics INTERFACE)
-target_link_libraries(love_graphics INTERFACE
+	target_link_libraries(love_graphics INTERFACE
 	love_graphics_root
 	love_graphics_opengl
 )
 
-if(APPLE)
-	add_library(love_graphics_metal STATIC
-		src/modules/graphics/metal/Buffer.h
-		src/modules/graphics/metal/Buffer.mm
-		src/modules/graphics/metal/Graphics.h
-		src/modules/graphics/metal/Graphics.mm
-		src/modules/graphics/metal/GraphicsReadback.h
-		src/modules/graphics/metal/GraphicsReadback.mm
-		src/modules/graphics/metal/Metal.h
-		src/modules/graphics/metal/Metal.mm
-		src/modules/graphics/metal/Shader.h
-		src/modules/graphics/metal/Shader.mm
-		src/modules/graphics/metal/ShaderStage.h
-		src/modules/graphics/metal/ShaderStage.mm
-		src/modules/graphics/metal/StreamBuffer.h
-		src/modules/graphics/metal/StreamBuffer.mm
-		src/modules/graphics/metal/Texture.h
-		src/modules/graphics/metal/Texture.mm
+if(EMSCRIPTEN)
+	set(LOVE_SRC_MODULE_GRAPHICS
+		${LOVE_SRC_MODULE_GRAPHICS_ROOT}
+		${LOVE_SRC_MODULE_GRAPHICS_OPENGL}
 	)
-	target_link_libraries(love_graphics_metal PUBLIC
-		objc
-		"-framework Metal"
-		"-framework QuartzCore"
-	)
-	target_link_libraries(love_graphics INTERFACE
-		love_graphics_metal
-	)
+
+	source_group("modules\\graphics" FILES ${LOVE_SRC_MODULE_GRAPHICS_ROOT})
+	source_group("modules\\graphics\\opengl" FILES ${LOVE_SRC_MODULE_GRAPHICS_OPENGL})
 else()
-	add_library(love_graphics_vulkan STATIC
-		src/modules/graphics/vulkan/Graphics.h
-		src/modules/graphics/vulkan/Graphics.cpp
-		src/modules/graphics/vulkan/GraphicsReadback.h
-		src/modules/graphics/vulkan/GraphicsReadback.cpp
-		src/modules/graphics/vulkan/Shader.h
-		src/modules/graphics/vulkan/Shader.cpp
-		src/modules/graphics/vulkan/ShaderStage.h
-		src/modules/graphics/vulkan/ShaderStage.cpp
-		src/modules/graphics/vulkan/StreamBuffer.h
-		src/modules/graphics/vulkan/StreamBuffer.cpp
-		src/modules/graphics/vulkan/Buffer.h
-		src/modules/graphics/vulkan/Buffer.cpp
-		src/modules/graphics/vulkan/Texture.h
-		src/modules/graphics/vulkan/Texture.cpp
-		src/modules/graphics/vulkan/Vulkan.h
-		src/modules/graphics/vulkan/Vulkan.cpp
-		src/modules/graphics/vulkan/VulkanWrapper.h
-	)
-	target_link_libraries(love_graphics_vulkan PUBLIC
-		lovedep::SDL
-	)
-	target_link_libraries(love_graphics INTERFACE
-		love_graphics_vulkan
-	)
+	if(APPLE)
+		add_library(love_graphics_metal STATIC
+			src/modules/graphics/metal/Buffer.h
+			src/modules/graphics/metal/Buffer.mm
+			src/modules/graphics/metal/Graphics.h
+			src/modules/graphics/metal/Graphics.mm
+			src/modules/graphics/metal/GraphicsReadback.h
+			src/modules/graphics/metal/GraphicsReadback.mm
+			src/modules/graphics/metal/Metal.h
+			src/modules/graphics/metal/Metal.mm
+			src/modules/graphics/metal/Shader.h
+			src/modules/graphics/metal/Shader.mm
+			src/modules/graphics/metal/ShaderStage.h
+			src/modules/graphics/metal/ShaderStage.mm
+			src/modules/graphics/metal/StreamBuffer.h
+			src/modules/graphics/metal/StreamBuffer.mm
+			src/modules/graphics/metal/Texture.h
+			src/modules/graphics/metal/Texture.mm
+		)
+		target_link_libraries(love_graphics_metal PUBLIC
+			objc
+			"-framework Metal"
+			"-framework QuartzCore"
+		)
+		target_link_libraries(love_graphics INTERFACE
+			love_graphics_metal
+		)
+	else()
+		add_library(love_graphics_vulkan STATIC
+			src/modules/graphics/vulkan/Graphics.h
+			src/modules/graphics/vulkan/Graphics.cpp
+			src/modules/graphics/vulkan/GraphicsReadback.h
+			src/modules/graphics/vulkan/GraphicsReadback.cpp
+			src/modules/graphics/vulkan/Shader.h
+			src/modules/graphics/vulkan/Shader.cpp
+			src/modules/graphics/vulkan/ShaderStage.h
+			src/modules/graphics/vulkan/ShaderStage.cpp
+			src/modules/graphics/vulkan/StreamBuffer.h
+			src/modules/graphics/vulkan/StreamBuffer.cpp
+			src/modules/graphics/vulkan/Buffer.h
+			src/modules/graphics/vulkan/Buffer.cpp
+			src/modules/graphics/vulkan/Texture.h
+			src/modules/graphics/vulkan/Texture.cpp
+			src/modules/graphics/vulkan/Vulkan.h
+			src/modules/graphics/vulkan/Vulkan.cpp
+			src/modules/graphics/vulkan/VulkanWrapper.h
+		)
+		target_link_libraries(love_graphics_vulkan PUBLIC
+			lovedep::SDL
+		)
+		target_link_libraries(love_graphics INTERFACE
+			love_graphics_vulkan
+		)
+	endif()
 endif()
 
 #
@@ -1860,7 +1869,7 @@ if(MINGW)
 	set(CMAKE_RC_FLAGS ${CMAKE_RC_FLAGS} "-c 65001 --preprocessor-arg=-finput-charset=UTF-16LE")
 endif()
 
-add_library(liblove SHARED
+add_library(liblove STATIC
 	src/modules/love/love.cpp
 	src/modules/love/love.h
 	# These are here so they show up in Visual Studio:
@@ -1928,7 +1937,7 @@ love_group_projects(NAME "liblove/libraries" NESTED TARGETS ${LIBLOVE_LIBRARIES}
 love_group_projects(NAME "liblove" TARGETS liblove ${LOVE_EXTRA_DEPENDECIES})
 
 love_group_projects(NAME "lovedep" TARGETS lovedep::SDL lovedep::Freetype lovedep::Harfbuzz lovedep::OpenAL lovedep::Modplug lovedep::Theora lovedep::Vorbis lovedep::Ogg lovedep::Zlib lovedep::Lua)
-love_group_projects(NAME "lovedep" TARGETS lua51 alcommon al-excommon harfbuzz-subset zlib)
+love_group_projects(NAME "lovedep" TARGETS lua55 alcommon al-excommon harfbuzz-subset zlib)
 
 
 if(MSVC)
@@ -1956,11 +1965,66 @@ if(ANDROID)
 	add_library(love SHARED) # On Android, the LOVE main entrypoint needs to be compiled as shared library
 	target_link_libraries(liblove android)
 else()
-	add_executable(love WIN32)
+	if(EMSCRIPTEN)
+		add_definitions(
+			"-fexceptions"
+			"-s USE_SDL=3"
+		)
+
+		set(EMSCRIPTEN_ARGS
+			"-fexceptions"
+			"--post-js ${CMAKE_CURRENT_SOURCE_DIR}/src/scripts/EmscriptenPersistence.js"
+			"-s WASM=1"
+			"-s FULL_ES2=1"
+			"-s FULL_ES3=1"
+			"-s MAX_WEBGL_VERSION=2"
+			"-s USE_SDL=3"
+			"-s CASE_INSENSITIVE_FS=1"
+			"-s MODULARIZE=1"
+			"-s EXPORT_NAME=\"'Love'\""
+			"-s EXPORTED_FUNCTIONS=\"['_main', '_malloc']\""
+			"-s EXPORTED_RUNTIME_METHODS=HEAPU8"
+			"-s ALLOW_MEMORY_GROWTH=1" # for dynamic resizing of memory, should not have a performance impact as using WASM
+			"-s FORCE_FILESYSTEM=1" # to fix Module.addDependency not existing
+			"-lidbfs.js" # to fix the ReferenceError: IDBFS is not defined
+			"-lwebsocket.js" # websocket API
+			"-lopenal"
+		)
+
+		add_executable(${LOVE_EXE_NAME} src/love.cpp)
+		target_link_libraries(${LOVE_EXE_NAME} ${LOVE_LIB_NAME} ${EMSCRIPTEN_ARGS})
+	else()
+		add_executable(love WIN32)
+	endif()
 endif()
 
 target_sources(love PRIVATE src/love.cpp)
 target_link_libraries(love liblove)
+
+# Embed the web runtime and page assets in the desktop executable.
+if(NOT EMSCRIPTEN AND NOT ANDROID)
+	set(LOVE_WEB_RUNTIME_DIR "" CACHE PATH "Directory containing the built love.js and love.wasm")
+	if(NOT EXISTS "${LOVE_WEB_RUNTIME_DIR}/love.js" OR NOT EXISTS "${LOVE_WEB_RUNTIME_DIR}/love.wasm")
+		message(FATAL_ERROR "Build the web engine first and set LOVE_WEB_RUNTIME_DIR to its output directory")
+	endif()
+	find_program(XXD_EXECUTABLE xxd REQUIRED)
+	function(love_embed_web_asset name input)
+		set(output "${CMAKE_CURRENT_BINARY_DIR}/${name}.c")
+		add_custom_command(OUTPUT "${output}"
+			COMMAND /bin/sh -c "\"${XXD_EXECUTABLE}\" -i -n ${name} \"${input}\" > \"${output}\""
+			DEPENDS "${input}"
+			VERBATIM)
+		target_sources(love PRIVATE "${output}")
+	endfunction()
+	love_embed_web_asset(love_web_runtime_js "${LOVE_WEB_RUNTIME_DIR}/love.js")
+	love_embed_web_asset(love_web_runtime_wasm "${LOVE_WEB_RUNTIME_DIR}/love.wasm")
+	love_embed_web_asset(love_web_game_js "${CMAKE_CURRENT_SOURCE_DIR}/src/web/game.js")
+	love_embed_web_asset(love_web_template "${CMAKE_CURRENT_SOURCE_DIR}/src/web/template.html")
+	love_embed_web_asset(love_web_css "${CMAKE_CURRENT_SOURCE_DIR}/src/web/love.css")
+	target_sources(love PRIVATE src/web/WebBuild.cpp)
+	target_compile_definitions(love PRIVATE LOVE_WEB_PACKAGER)
+	target_link_libraries(love lovedep::Zlib)
+endif()
 set_target_properties(love PROPERTIES
 	C_VISIBILITY_PRESET hidden
 	CXX_VISIBILITY_PRESET hidden

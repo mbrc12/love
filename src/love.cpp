@@ -22,6 +22,9 @@
 #include "common/runtime.h"
 #include "common/Variant.h"
 #include "modules/love/love.h"
+#ifdef LOVE_WEB_PACKAGER
+#include "web/WebBuild.h"
+#endif
 
 #include <SDL3/SDL.h>
 
@@ -48,6 +51,10 @@ extern "C" {
 
 #ifdef LOVE_IOS
 #include "common/ios.h"
+#endif
+
+#ifdef LOVE_EMSCRIPTEN
+#include <emscripten.h>
 #endif
 
 #ifdef LOVE_WINDOWS
@@ -157,6 +164,7 @@ static void print_usage()
         "https://love2d.org\n"
         "\n"
         "usage:\n"
+        "    love --web-build GAME [OUTPUT]   packages a game for the web\n"
         "    love --version                  prints LOVE version and quits\n"
         "    love --help                     prints this message and quits\n"
         "    love path/to/gamedir            runs the game from the given directory which contains a main.lua file\n"
@@ -167,6 +175,13 @@ static void print_usage()
 
 static DoneAction runlove(int argc, char **argv, int &retval, love::Variant &restartvalue)
 {
+#ifdef LOVE_WEB_PACKAGER
+	if (argc > 1 && strcmp(argv[1], "--web-build") == 0)
+	{
+		retval = buildWebGame(argc, argv);
+		return DONE_QUIT;
+	}
+#endif
 	// Oh, you just want the version? Okay!
 	if (argc > 1 && strcmp(argv[1], "--version") == 0)
 	{
@@ -254,12 +269,27 @@ static DoneAction runlove(int argc, char **argv, int &retval, love::Variant &res
 	lua_pushvalue(L, -2);
 	int stackpos = lua_gettop(L);
 	int nres;
+	#ifdef LOVE_EMSCRIPTEN
+	emscripten_set_main_loop_arg([](void *arg) {
+		lua_State *L = static_cast<lua_State *>(arg);
+		int stackpos = lua_gettop(L);
+
+		// Lua 5.4+ takes the resuming thread and an out-parameter for the result count.
+		int nres = 0;
+		if (lua_resume(L, nullptr, 0, &nres) == LUA_YIELD) {
+			lua_pop(L, nres);
+		} else {
+			emscripten_cancel_main_loop();
+		};
+	}, (void *)L, 0, 1);
+	#else
 	while (love::luax_resume(L, 0, &nres) == LUA_YIELD)
 #if LUA_VERSION_NUM >= 504
 		lua_pop(L, nres);
 #else
 		lua_pop(L, lua_gettop(L) - stackpos);
 #endif
+	#endif //LOVE_EMSCRIPTEN
 
 	retval = 0;
 	DoneAction done = DONE_QUIT;
