@@ -836,6 +836,23 @@ target_link_libraries(love_math PUBLIC
 )
 
 #
+# lovex: optional extension modules
+#
+
+add_library(love_lovex STATIC
+	src/modules/lovex/Tiled.cpp
+	src/modules/lovex/Tiled.h
+	src/modules/lovex/TiledImageLoader.cpp
+	src/modules/lovex/TiledImageLoader.h
+	src/modules/lovex/wrap_Tiled.cpp
+	src/modules/lovex/wrap_Tiled.h
+)
+target_link_libraries(love_lovex PUBLIC
+	lovedep::Lua
+)
+# RapidJSON is header-only; it lives under src/libraries, which is already on the include path.
+
+#
 # love.mouse
 #
 
@@ -1894,6 +1911,7 @@ set(LIBLOVE_DEPENDENCIES
 	love_image
 	love_joystick
 	love_keyboard
+	love_lovex
 	love_math
 	love_mouse
 	love_physics
