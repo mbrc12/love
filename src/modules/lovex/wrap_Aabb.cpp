@@ -95,49 +95,6 @@ uint32_t readMask(lua_State *L, int idx)
 
 // --- settings helpers -----------------------------------------------------------------------
 
-const char *const SETTING_NAMES[3] = {"cellSize", "largeBodyMinCells", "longPathMinCells"};
-
-int moduleIndex(lua_State *L)
-{
-	const char *key = luaL_checkstring(L, 2);
-	for (const char *name : SETTING_NAMES)
-	{
-		if (strcmp(key, name) == 0)
-		{
-			lua_pushvalue(L, 2);
-			lua_rawget(L, lua_upvalueindex(1));
-			return 1;
-		}
-	}
-	lua_pushnil(L);
-	return 1;
-}
-
-int moduleNewIndex(lua_State *L)
-{
-	const char *key = luaL_checkstring(L, 2);
-	bool known = false;
-	for (const char *name : SETTING_NAMES)
-	{
-		if (strcmp(key, name) == 0)
-		{
-			known = true;
-			break;
-		}
-	}
-	if (!known)
-		return luaL_error(L, "lovex.aabb has no setting '%s'", key);
-
-	double value = luaL_checknumber(L, 3);
-	if (!(value >= 1.0) || std::floor(value) != value || value > 1e9)
-		return luaL_error(L, "lovex.aabb.%s must be a positive integer", key);
-
-	lua_pushvalue(L, 2);
-	lua_pushnumber(L, value);
-	lua_rawset(L, lua_upvalueindex(1));
-	return 0;
-}
-
 int readIntField(lua_State *L, int tableIdx, const char *name, int fallback)
 {
 	lua_getfield(L, tableIdx, name);
@@ -159,22 +116,48 @@ int readIntField(lua_State *L, int tableIdx, const char *name, int fallback)
 	return (int) value;
 }
 
-void readWorldSettings(lua_State *L, int settingsIdx, int &cellSize, int &largeBodyMinCells, int &longPathMinCells)
+Broadphase readBroadphase(lua_State *L, int idx)
 {
-	lua_getglobal(L, "lovex");
-	lua_getfield(L, -1, "aabb");
-	int defaultsIdx = lua_gettop(L);
-	cellSize = readIntField(L, defaultsIdx, "cellSize", 64);
-	largeBodyMinCells = readIntField(L, defaultsIdx, "largeBodyMinCells", 64);
-	longPathMinCells = readIntField(L, defaultsIdx, "longPathMinCells", 256);
-	lua_pop(L, 2);
-
-	if (settingsIdx != 0 && lua_istable(L, settingsIdx))
+	if (lua_type(L, idx) == LUA_TSTRING)
 	{
-		cellSize = readIntField(L, settingsIdx, "cellSize", cellSize);
-		largeBodyMinCells = readIntField(L, settingsIdx, "largeBodyMinCells", largeBodyMinCells);
-		longPathMinCells = readIntField(L, settingsIdx, "longPathMinCells", longPathMinCells);
+		const char *mode = lua_tostring(L, idx);
+		if (strcmp(mode, "grid") == 0)
+			return Broadphase::Grid;
+		if (strcmp(mode, "bvh") == 0)
+			return Broadphase::Bvh;
 	}
+
+	luaL_error(L, "mode must be 'grid' or 'bvh'");
+	return Broadphase::Grid;
+}
+
+void readWorldSettings(lua_State *L, int settingsIdx, Broadphase &broadphase, int &cellSize, int &largeBodyMinCells, int &longPathMinCells)
+{
+	cellSize = 64;
+	largeBodyMinCells = 64;
+	longPathMinCells = 256;
+	broadphase = Broadphase::Grid;
+
+	if (settingsIdx == 0)
+		return;
+
+	if (lua_type(L, settingsIdx) == LUA_TSTRING)
+	{
+		broadphase = readBroadphase(L, settingsIdx);
+		return;
+	}
+
+	if (!lua_istable(L, settingsIdx))
+		return;
+
+	lua_getfield(L, settingsIdx, "mode");
+	if (!lua_isnil(L, -1))
+		broadphase = readBroadphase(L, -1);
+	lua_pop(L, 1);
+
+	cellSize = readIntField(L, settingsIdx, "cellSize", cellSize);
+	largeBodyMinCells = readIntField(L, settingsIdx, "largeBodyMinCells", largeBodyMinCells);
+	longPathMinCells = readIntField(L, settingsIdx, "longPathMinCells", longPathMinCells);
 }
 
 // --- AABB userdata --------------------------------------------------------------------------
@@ -502,10 +485,19 @@ Body *checkLiveBody(lua_State *L, int idx)
 
 int w_newWorld(lua_State *L)
 {
+	int settingsIdx = 0;
+	if (!lua_isnoneornil(L, 1))
+	{
+		if (lua_istable(L, 1) || lua_type(L, 1) == LUA_TSTRING)
+			settingsIdx = 1;
+		else
+			return luaL_error(L, "newWorld expects a settings table or 'grid'/'bvh' mode");
+	}
+
+	Broadphase broadphase;
 	int cellSize, largeBodyMinCells, longPathMinCells;
-	int settingsIdx = (lua_gettop(L) >= 1 && lua_istable(L, 1)) ? 1 : 0;
-	readWorldSettings(L, settingsIdx, cellSize, largeBodyMinCells, longPathMinCells);
-	World *world = new World(cellSize, largeBodyMinCells, longPathMinCells);
+	readWorldSettings(L, settingsIdx, broadphase, cellSize, largeBodyMinCells, longPathMinCells);
+	World *world = new World(broadphase, cellSize, largeBodyMinCells, longPathMinCells);
 	luax_pushtype(L, world);
 	world->release();
 	return 1;
@@ -924,26 +916,6 @@ extern "C" int luaopen_lovex_aabb(lua_State *L)
 	// AABB constructor table, callable as lovex.aabb.AABB(...).
 	pushAabbConstructor(L);
 	lua_setfield(L, moduleIdx, "AABB");
-
-	// Settings live in a hidden table; the module table reads and validates them.
-	lua_newtable(L);
-	int settingsIdx = lua_gettop(L);
-	lua_pushinteger(L, 64);
-	lua_setfield(L, settingsIdx, "cellSize");
-	lua_pushinteger(L, 64);
-	lua_setfield(L, settingsIdx, "largeBodyMinCells");
-	lua_pushinteger(L, 256);
-	lua_setfield(L, settingsIdx, "longPathMinCells");
-
-	lua_newtable(L);
-	lua_pushvalue(L, settingsIdx);
-	lua_pushcclosure(L, moduleIndex, 1);
-	lua_setfield(L, -2, "__index");
-	lua_pushvalue(L, settingsIdx);
-	lua_pushcclosure(L, moduleNewIndex, 1);
-	lua_setfield(L, -2, "__newindex");
-	lua_setmetatable(L, moduleIdx);
-	lua_remove(L, settingsIdx);
 
 	lua_pushvalue(L, moduleIdx);
 	lua_setfield(L, lovexIndex, "aabb");

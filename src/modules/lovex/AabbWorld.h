@@ -42,6 +42,12 @@ namespace graphics { class Graphics; }
 namespace lovex
 {
 
+enum class Broadphase
+{
+	Grid,
+	Bvh
+};
+
 class World;
 
 struct DebugDrawColors
@@ -85,6 +91,8 @@ public:
 	bool large = false;
 	bool attached = false;
 	uint32_t visitStamp = 0;
+	uint64_t serial = 0;
+	int bvhIndex = -1;
 	std::vector<uint64_t> cellKeys;
 
 private:
@@ -106,7 +114,7 @@ public:
 
 	static love::Type type;
 
-	World(int cellSize, int largeBodyMinCells, int longPathMinCells);
+	World(Broadphase broadphase, int cellSize, int largeBodyMinCells, int longPathMinCells);
 	~World() override;
 
 	Body *newBody(const Aabb &box, uint32_t layer, uint32_t mask, bool enabled);
@@ -144,6 +152,20 @@ private:
 
 	friend class Body;
 
+	struct BvhNode
+	{
+		Aabb aabb;
+		int parent = -1;
+		int child1 = -1;
+		int child2 = -1;
+		int height = -1;
+		Body *body = nullptr;
+
+		bool isLeaf() const { return child1 < 0; }
+	};
+
+	Broadphase broadphase;
+
 	void attach(Body *body);
 	void detach(Body *body);
 	void reindex(Body *body);
@@ -155,6 +177,7 @@ private:
 	int longPathMinCells;
 
 	std::vector<Body *> bodies;
+	uint64_t nextSerial = 1;
 	std::vector<Body *> large;
 	std::unordered_map<uint64_t, std::vector<Body *>> cells;
 
@@ -164,6 +187,27 @@ private:
 	void beginQuery();
 	bool visit(Body *body);
 	void gather(const Aabb &box, std::vector<Body *> &out);
+
+	// Dynamic AABB tree.
+	std::vector<BvhNode> bvhNodes;
+	std::vector<int> bvhFree;
+	std::vector<int> bvhStack;
+	int bvhRoot = -1;
+	// Leaves keep a fat AABB so small moves do not reinsert every frame.
+	double bvhFatMargin = 16.0;
+
+	int bvhAllocate();
+	void bvhRelease(int index);
+	void bvhRefit(int index);
+	void bvhRefitUp(int index);
+	int bvhBalance(int index);
+	int bvhFindBestSibling(const Aabb &leafAabb);
+	void bvhInsertLeaf(Body *body);
+	void bvhRemoveLeaf(Body *body);
+	void bvhUpdateLeaf(Body *body);
+	void bvhGather(const Aabb &box, std::vector<Body *> &out);
+	void bvhGatherSwept(const Aabb &box, double dx, double dy, std::vector<Body *> &out);
+	bool bvhRaycast(double ox, double oy, double dx, double dy, double limit, uint32_t mask, Hit &out);
 };
 
 } // lovex
