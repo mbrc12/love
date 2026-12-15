@@ -537,21 +537,21 @@ Context::Context(const std::string &name_)
 {
 }
 
-ActionDef *Context::findAction(const std::string &actionName)
+ActionDef *Context::findAction(std::string_view actionName)
 {
 	for (ActionDef &action : actions)
 	{
-		if (action.name == actionName)
+		if (std::string_view(action.name) == actionName)
 			return &action;
 	}
 	return nullptr;
 }
 
-const ActionDef *Context::findAction(const std::string &actionName) const
+const ActionDef *Context::findAction(std::string_view actionName) const
 {
 	for (const ActionDef &action : actions)
 	{
-		if (action.name == actionName)
+		if (std::string_view(action.name) == actionName)
 			return &action;
 	}
 	return nullptr;
@@ -649,7 +649,7 @@ void InputState::addAction(Context *context, ActionDef action)
 	context->actions.push_back(std::move(action));
 }
 
-ActionDef *InputState::findAction(const std::string &name)
+ActionDef *InputState::findAction(std::string_view name)
 {
 	for (Context *context : active)
 	{
@@ -659,7 +659,7 @@ ActionDef *InputState::findAction(const std::string &name)
 	return nullptr;
 }
 
-const ActionDef *InputState::findAction(const std::string &name) const
+const ActionDef *InputState::findAction(std::string_view name) const
 {
 	for (const Context *context : active)
 	{

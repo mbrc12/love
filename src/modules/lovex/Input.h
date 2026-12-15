@@ -31,6 +31,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -233,8 +234,8 @@ public:
 
 	std::vector<ActionDef> actions;
 
-	ActionDef *findAction(const std::string &actionName);
-	const ActionDef *findAction(const std::string &actionName) const;
+	ActionDef *findAction(std::string_view actionName);
+	const ActionDef *findAction(std::string_view actionName) const;
 	void resetRuntime();
 	void clear();
 };
@@ -262,8 +263,8 @@ public:
 	Context *getDefaultContext() const { return defaultContext; }
 
 	void addAction(Context *context, ActionDef action);
-	ActionDef *findAction(const std::string &name);
-	const ActionDef *findAction(const std::string &name) const;
+	ActionDef *findAction(std::string_view name);
+	const ActionDef *findAction(std::string_view name) const;
 
 	void pushContext(Context *context);
 	Context *popContext(Context *context);

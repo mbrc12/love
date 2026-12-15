@@ -32,9 +32,12 @@
 
 // STD
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <set>
+#include <string_view>
 
 namespace love
 {
@@ -77,6 +80,13 @@ InputState *getState(lua_State *L)
 	if (holder == nullptr || holder->state == nullptr)
 		luaL_error(L, "lovex.input is not initialized");
 	return holder->state;
+}
+
+std::string_view actionName(lua_State *L, int idx)
+{
+	size_t length = 0;
+	const char *name = luaL_checklstring(L, idx, &length);
+	return std::string_view(name, length);
 }
 
 Context *checkContext(lua_State *L, int idx)
@@ -663,21 +673,21 @@ int w_pop(lua_State *L)
 
 int w_held(lua_State *L)
 {
-	ActionDef *action = getState(L)->findAction(luaL_checkstring(L, 1));
+	ActionDef *action = getState(L)->findAction(actionName(L, 1));
 	luax_pushboolean(L, action != nullptr && action->down);
 	return 1;
 }
 
 int w_pressed(lua_State *L)
 {
-	ActionDef *action = getState(L)->findAction(luaL_checkstring(L, 1));
+	ActionDef *action = getState(L)->findAction(actionName(L, 1));
 	luax_pushboolean(L, action != nullptr && action->pressed);
 	return 1;
 }
 
 int w_released(lua_State *L)
 {
-	ActionDef *action = getState(L)->findAction(luaL_checkstring(L, 1));
+	ActionDef *action = getState(L)->findAction(actionName(L, 1));
 	luax_pushboolean(L, action != nullptr && action->released);
 	return 1;
 }
@@ -701,7 +711,7 @@ bool bufferValid(const ActionDef *action, double now, double &left)
 
 int w_buffered(lua_State *L)
 {
-	ActionDef *action = getState(L)->findAction(luaL_checkstring(L, 1));
+	ActionDef *action = getState(L)->findAction(actionName(L, 1));
 	double left = 0.0;
 	luax_pushboolean(L, bufferValid(action, getState(L)->getTime(), left));
 	return 1;
@@ -709,7 +719,7 @@ int w_buffered(lua_State *L)
 
 int w_claim(lua_State *L)
 {
-	ActionDef *action = getState(L)->findAction(luaL_checkstring(L, 1));
+	ActionDef *action = getState(L)->findAction(actionName(L, 1));
 	if (action == nullptr || action->options.buffer <= 0.0)
 	{
 		lua_pushboolean(L, false);
@@ -732,7 +742,7 @@ int w_claim(lua_State *L)
 
 int w_value(lua_State *L)
 {
-	ActionDef *action = getState(L)->findAction(luaL_checkstring(L, 1));
+	ActionDef *action = getState(L)->findAction(actionName(L, 1));
 	if (action == nullptr)
 	{
 		lua_pushnil(L);
@@ -748,7 +758,7 @@ int w_value(lua_State *L)
 int w_status(lua_State *L)
 {
 	InputState *state = getState(L);
-	ActionDef *action = state->findAction(luaL_checkstring(L, 1));
+	ActionDef *action = state->findAction(actionName(L, 1));
 	if (action == nullptr)
 	{
 		lua_pushnil(L);
@@ -986,10 +996,10 @@ int contextBind(lua_State *L)
 int contextUnbind(lua_State *L)
 {
 	Context *context = checkContext(L, 1);
-	const char *name = luaL_checkstring(L, 2);
+	std::string_view name = actionName(L, 2);
 	for (auto it = context->actions.begin(); it != context->actions.end(); ++it)
 	{
-		if (it->name == name)
+		if (std::string_view(it->name) == name)
 		{
 			context->actions.erase(it);
 			break;
