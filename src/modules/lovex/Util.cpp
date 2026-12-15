@@ -30,6 +30,7 @@
 #include <cctype>
 #include <cstring>
 #include <string>
+#include <string_view>
 
 namespace love
 {
@@ -237,13 +238,13 @@ int w_split(lua_State *L)
 	lua_newtable(L);
 	int out = lua_gettop(L);
 	int n = 0;
-	std::string input(text, length);
-	std::string sep(separator, sepLength);
+	std::string_view input(text, length);
+	std::string_view sep(separator, sepLength);
 	size_t start = 0;
 	while (true)
 	{
 		size_t pos = input.find(sep, start);
-		if (pos == std::string::npos)
+		if (pos == std::string_view::npos)
 		{
 			lua_pushlstring(L, input.data() + start, input.size() - start);
 			lua_rawseti(L, out, ++n);
@@ -263,14 +264,15 @@ int w_join(lua_State *L)
 	const char *separator = luaL_checklstring(L, 2, &sepLength);
 	size_t n = lua_rawlen(L, table);
 	std::string result;
+	if (n > 0 && n <= std::string().max_size() / 8)
+		result.reserve(n * 8);
 	for (size_t i = 1; i <= n; i++)
 	{
 		if (i > 1)
 			result.append(separator, sepLength);
 		lua_rawgeti(L, table, (int) i);
-		luaL_tolstring(L, -1, nullptr);
 		size_t length = 0;
-		const char *value = lua_tolstring(L, -1, &length);
+		const char *value = luaL_tolstring(L, -1, &length);
 		result.append(value, length);
 		lua_pop(L, 2);
 	}

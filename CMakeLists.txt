@@ -841,6 +841,10 @@ target_link_libraries(love_math PUBLIC
 
 add_library(love_lovex STATIC
 	src/modules/lovex/Aabb.h
+	src/modules/lovex/Array.cpp
+	src/modules/lovex/wrap_Array.h
+	src/modules/lovex/wrap_Json.h
+	src/modules/lovex/Json.cpp
 	src/modules/lovex/AabbWorld.cpp
 	src/modules/lovex/AabbWorld.h
 	src/modules/lovex/Input.cpp

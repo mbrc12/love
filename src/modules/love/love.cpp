@@ -168,6 +168,8 @@ extern "C"
 	extern int luaopen_lovex_util(lua_State*);
 	extern int luaopen_lovex_random(lua_State*);
 	extern int luaopen_lovex_viewport(lua_State*);
+	extern int luaopen_lovex_array(lua_State*);
+	extern int luaopen_lovex_json(lua_State*);
 	extern int luaopen_love_nogame(lua_State*);
 	extern int luaopen_love_arg(lua_State*);
 	extern int luaopen_love_callbacks(lua_State*);
@@ -548,6 +550,8 @@ int luaopen_love(lua_State *L)
 	love::luax_preload(L, luaopen_lovex_util, "lovex.util");
 	love::luax_preload(L, luaopen_lovex_random, "lovex.random");
 	love::luax_preload(L, luaopen_lovex_viewport, "lovex.viewport");
+	love::luax_preload(L, luaopen_lovex_array, "lovex.array");
+	love::luax_preload(L, luaopen_lovex_json, "lovex.json");
 	love::luax_require(L, "lovex.math");
 	lua_pop(L, 1);
 	love::luax_require(L, "lovex.aabb");
@@ -561,6 +565,10 @@ int luaopen_love(lua_State *L)
 	love::luax_require(L, "lovex.random");
 	lua_pop(L, 1);
 	love::luax_require(L, "lovex.viewport");
+	lua_pop(L, 1);
+	love::luax_require(L, "lovex.array");
+	lua_pop(L, 1);
+	love::luax_require(L, "lovex.json");
 	lua_pop(L, 1);
 
 	// Set version information.

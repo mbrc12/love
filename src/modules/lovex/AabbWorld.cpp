@@ -162,9 +162,10 @@ Body *World::newBody(const Aabb &box, uint32_t layer, uint32_t mask, bool enable
 
 bool World::owns(const Body *body) const
 {
-	if (body == nullptr || body->isDestroyed())
-		return false;
-	return std::find(bodies.begin(), bodies.end(), body) != bodies.end();
+	return body != nullptr
+		&& !body->isDestroyed()
+		&& body->attached
+		&& body->getWorld() == this;
 }
 
 void World::attach(Body *body)
@@ -265,6 +266,36 @@ void World::reindex(Body *body)
 		return;
 	if (broadphase == Broadphase::Grid)
 	{
+		int64_t x1, y1, x2, y2;
+		double count = boxCells(body->box, cellSize, x1, y1, x2, y2);
+		bool large = count >= (double) largeBodyMinCells;
+
+		if (large && body->large)
+			return;
+
+		if (!large && !body->large)
+		{
+			size_t expected = static_cast<size_t>(x2 - x1 + 1) * static_cast<size_t>(y2 - y1 + 1);
+			if (body->cellKeys.size() == expected)
+			{
+				bool same = true;
+				size_t index = 0;
+				for (int64_t cy = y1; cy <= y2 && same; cy++)
+				{
+					for (int64_t cx = x1; cx <= x2; cx++)
+					{
+						if (body->cellKeys[index++] != cellKey(cx, cy))
+						{
+							same = false;
+							break;
+						}
+					}
+				}
+				if (same)
+					return;
+			}
+		}
+
 		removeFromGrid(body);
 		insertBody(body);
 	}

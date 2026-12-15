@@ -92,6 +92,8 @@ void Camera::setRotation(double value)
 		throw love::Exception("Camera rotation must be finite");
 
 	rotation = value;
+	cosRotation = std::cos(rotation);
+	sinRotation = std::sin(rotation);
 	clamp();
 }
 
@@ -123,8 +125,8 @@ void Camera::clamp()
 	const double anchorX = viewport->getCameraMode() == CameraMode::CENTER ? viewport->getWidth() * 0.5 : 0.0;
 	const double anchorY = viewport->getCameraMode() == CameraMode::CENTER ? viewport->getHeight() * 0.5 : 0.0;
 
-	const double c = std::cos(rotation);
-	const double s = std::sin(rotation);
+	const double c = cosRotation;
+	const double s = sinRotation;
 
 	double minDx = std::numeric_limits<double>::infinity();
 	double maxDx = -std::numeric_limits<double>::infinity();
@@ -173,8 +175,8 @@ Vector2 Camera::worldToViewport(double wx, double wy) const
 		throw love::Exception("Camera's Viewport has been destroyed");
 	const double anchorX = viewport->getCameraMode() == CameraMode::CENTER ? viewport->getWidth() * 0.5 : 0.0;
 	const double anchorY = viewport->getCameraMode() == CameraMode::CENTER ? viewport->getHeight() * 0.5 : 0.0;
-	const double c = std::cos(rotation);
-	const double s = std::sin(rotation);
+	const double c = cosRotation;
+	const double s = sinRotation;
 	const double dx = wx - x;
 	const double dy = wy - y;
 
@@ -189,8 +191,8 @@ Vector2 Camera::viewportToWorld(double vx, double vy) const
 		throw love::Exception("Camera's Viewport has been destroyed");
 	const double anchorX = viewport->getCameraMode() == CameraMode::CENTER ? viewport->getWidth() * 0.5 : 0.0;
 	const double anchorY = viewport->getCameraMode() == CameraMode::CENTER ? viewport->getHeight() * 0.5 : 0.0;
-	const double c = std::cos(rotation);
-	const double s = std::sin(rotation);
+	const double c = cosRotation;
+	const double s = sinRotation;
 	const double px = (vx - anchorX) / zoom;
 	const double py = (vy - anchorY) / zoom;
 

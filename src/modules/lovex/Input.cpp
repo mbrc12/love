@@ -313,14 +313,21 @@ struct BindingResult
 	double scalar = 0.0;
 	double strength = 0.0;
 	Vec2 vector;
-	std::string source;
-	std::vector<uint64_t> claims;
+	const std::string *source = nullptr;
+	uint64_t claims[4] = {0, 0, 0, 0};
+	int claimCount = 0;
+
+	void claim(uint64_t key)
+	{
+		if (claimCount < 4)
+			claims[claimCount++] = key;
+	}
 };
 
 BindingResult evaluateBinding(const RawState &state, const Binding &binding, const std::unordered_set<uint64_t> &claimed)
 {
 	BindingResult result;
-	result.source = binding.label;
+	result.source = &binding.label;
 
 	switch (binding.kind)
 	{
@@ -335,7 +342,7 @@ BindingResult evaluateBinding(const RawState &state, const Binding &binding, con
 				result.active = true;
 				result.scalar = 1.0;
 				result.strength = 1.0;
-				result.claims.push_back(key);
+				result.claim(key);
 				return result;
 			}
 		case Binding::PAD_AXIS:
@@ -349,7 +356,7 @@ BindingResult evaluateBinding(const RawState &state, const Binding &binding, con
 				result.active = true;
 				result.scalar = value;
 				result.strength = std::min(1.0, std::fabs(value));
-				result.claims.push_back(key);
+				result.claim(key);
 				return result;
 			}
 		case Binding::STICK:
@@ -364,8 +371,8 @@ BindingResult evaluateBinding(const RawState &state, const Binding &binding, con
 				result.active = true;
 				result.vector = value;
 				result.strength = std::min(1.0, value.length());
-				result.claims.push_back(xkey);
-				result.claims.push_back(ykey);
+				result.claim(xkey);
+				result.claim(ykey);
 				return result;
 			}
 		case Binding::STICK_DIRECTION:
@@ -392,7 +399,7 @@ BindingResult evaluateBinding(const RawState &state, const Binding &binding, con
 				result.active = true;
 				result.scalar = magnitude;
 				result.strength = std::min(1.0, magnitude);
-				result.claims.push_back(key);
+				result.claim(key);
 				return result;
 			}
 		case Binding::DPAD:
@@ -409,10 +416,10 @@ BindingResult evaluateBinding(const RawState &state, const Binding &binding, con
 				result.active = true;
 				result.vector = value;
 				result.strength = std::min(1.0, value.length());
-				if (anyPadButton(state, SDL_GAMEPAD_BUTTON_DPAD_UP)) result.claims.push_back(up);
-				if (anyPadButton(state, SDL_GAMEPAD_BUTTON_DPAD_DOWN)) result.claims.push_back(down);
-				if (anyPadButton(state, SDL_GAMEPAD_BUTTON_DPAD_LEFT)) result.claims.push_back(left);
-				if (anyPadButton(state, SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) result.claims.push_back(right);
+				if (anyPadButton(state, SDL_GAMEPAD_BUTTON_DPAD_UP)) result.claim(up);
+				if (anyPadButton(state, SDL_GAMEPAD_BUTTON_DPAD_DOWN)) result.claim(down);
+				if (anyPadButton(state, SDL_GAMEPAD_BUTTON_DPAD_LEFT)) result.claim(left);
+				if (anyPadButton(state, SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) result.claim(right);
 				return result;
 			}
 		case Binding::KEY_VECTOR:
@@ -438,7 +445,7 @@ BindingResult evaluateBinding(const RawState &state, const Binding &binding, con
 					else if (i == 1) y += 1.0;
 					else if (i == 2) x -= 1.0;
 					else x += 1.0;
-					result.claims.push_back(key);
+					result.claim(key);
 				}
 				Vec2 value(x, y);
 				if (value.lengthSquared() <= EPSILON)
@@ -539,22 +546,22 @@ Context::Context(const std::string &name_)
 
 ActionDef *Context::findAction(std::string_view actionName)
 {
-	for (ActionDef &action : actions)
-	{
-		if (std::string_view(action.name) == actionName)
-			return &action;
-	}
-	return nullptr;
+	auto it = actionIndex.find(actionName);
+	return it == actionIndex.end() ? nullptr : &actions[it->second];
 }
 
 const ActionDef *Context::findAction(std::string_view actionName) const
 {
-	for (const ActionDef &action : actions)
-	{
-		if (std::string_view(action.name) == actionName)
-			return &action;
-	}
-	return nullptr;
+	auto it = actionIndex.find(actionName);
+	return it == actionIndex.end() ? nullptr : &actions[it->second];
+}
+
+void Context::rebuildIndex()
+{
+	actionIndex.clear();
+	actionIndex.reserve(actions.size());
+	for (size_t i = 0; i < actions.size(); i++)
+		actionIndex.emplace(std::string_view(actions[i].name), i);
 }
 
 void Context::resetRuntime()
@@ -570,6 +577,7 @@ void Context::resetRuntime()
 void Context::clear()
 {
 	actions.clear();
+	actionIndex.clear();
 }
 
 struct InputState::Candidate
@@ -579,7 +587,15 @@ struct InputState::Candidate
 	double strength = 0.0;
 	Vec2 vector;
 	std::string source;
-	std::vector<uint64_t> claims;
+
+	void reset()
+	{
+		down = false;
+		scalar = 0.0;
+		strength = 0.0;
+		vector = Vec2();
+		source.clear();
+	}
 };
 
 InputState::InputState()
@@ -647,6 +663,7 @@ void InputState::addAction(Context *context, ActionDef action)
 	action.seeded = false;
 	action.resetRuntime();
 	context->actions.push_back(std::move(action));
+	context->rebuildIndex();
 }
 
 ActionDef *InputState::findAction(std::string_view name)
@@ -1077,25 +1094,25 @@ InputState::Candidate InputState::evaluateAction(const ActionDef &action, const 
 				if (result.strength > candidate.strength)
 				{
 					candidate.strength = result.strength;
-					candidate.source = result.source;
+					candidate.source = *result.source;
 				}
-				claims.insert(claims.end(), result.claims.begin(), result.claims.end());
+				claims.insert(claims.end(), result.claims, result.claims + result.claimCount);
 				break;
 			case ActionType::AXIS:
 				if (std::fabs(result.scalar) > std::fabs(candidate.scalar))
 				{
 					candidate.scalar = result.scalar;
-					candidate.source = result.source;
+					candidate.source = *result.source;
 				}
-				claims.insert(claims.end(), result.claims.begin(), result.claims.end());
+				claims.insert(claims.end(), result.claims, result.claims + result.claimCount);
 				break;
 			case ActionType::VECTOR2:
 				if (result.vector.lengthSquared() > candidate.vector.lengthSquared())
 				{
 					candidate.vector = result.vector;
-					candidate.source = result.source;
+					candidate.source = *result.source;
 				}
-				claims.insert(claims.end(), result.claims.begin(), result.claims.end());
+				claims.insert(claims.end(), result.claims, result.claims + result.claimCount);
 				break;
 		}
 	}
@@ -1212,20 +1229,20 @@ void InputState::applyCandidate(ActionDef &action, const Candidate &candidate)
 void InputState::evaluateActions()
 {
 	std::unordered_set<uint64_t> claimed;
+	std::vector<Candidate> candidates;
+	std::vector<std::vector<uint64_t>> claims;
 
 	for (Context *context : active)
 	{
-		std::vector<Candidate> candidates;
-		std::vector<std::vector<uint64_t>> claims;
-		candidates.reserve(context->actions.size());
-		claims.reserve(context->actions.size());
+		candidates.resize(context->actions.size());
+		claims.resize(context->actions.size());
 
-		for (ActionDef &action : context->actions)
+		for (size_t i = 0; i < context->actions.size(); i++)
 		{
-			candidates.emplace_back();
-			claims.emplace_back();
-			if (action.seeded)
-				candidates.back() = evaluateAction(action, claimed, claims.back());
+			candidates[i].reset();
+			claims[i].clear();
+			if (context->actions[i].seeded)
+				candidates[i] = evaluateAction(context->actions[i], claimed, claims[i]);
 		}
 
 		// Chords are resolved after all base candidates exist, so two actions
@@ -1449,10 +1466,10 @@ void InputState::update(double dt)
 	// On web and some backends gamepad state is polled, not event-driven.
 	SDL_UpdateGamepads();
 
-	std::vector<RawEvent> events;
+	drainedEvents.clear();
 	{
 		std::lock_guard<std::mutex> lock(queueMutex);
-		events.swap(queue);
+		drainedEvents.swap(queue);
 	}
 
 	double now = clock + dt;
@@ -1477,14 +1494,30 @@ void InputState::update(double dt)
 
 	previousPointerDown = pointerDown(raw);
 
-	for (const RawEvent &event : events)
+	std::vector<ActionDef *> unseeded;
+	for (Context *context : active)
 	{
-		for (Context *context : active)
+		for (ActionDef &action : context->actions)
 		{
-			for (ActionDef &action : context->actions)
+			if (!action.seeded)
+				unseeded.push_back(&action);
+		}
+	}
+
+	for (const RawEvent &event : drainedEvents)
+	{
+		for (size_t i = 0; i < unseeded.size();)
+		{
+			ActionDef &action = *unseeded[i];
+			if (event.seq > action.activationSeq)
 			{
-				if (!action.seeded && event.seq > action.activationSeq)
-					seedAction(action);
+				seedAction(action);
+				unseeded[i] = unseeded.back();
+				unseeded.pop_back();
+			}
+			else
+			{
+				i++;
 			}
 		}
 
@@ -1495,17 +1528,8 @@ void InputState::update(double dt)
 			evaluateActions();
 	}
 
-	for (Context *context : active)
-	{
-		for (ActionDef &action : context->actions)
-		{
-			if (!action.seeded)
-			{
-				seedAction(action);
-				action.seeded = true;
-			}
-		}
-	}
+	for (ActionDef *action : unseeded)
+		seedAction(*action);
 
 	evaluateActions();
 

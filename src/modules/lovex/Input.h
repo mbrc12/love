@@ -233,9 +233,11 @@ public:
 	uint64_t activationSeq = 0;
 
 	std::vector<ActionDef> actions;
+	std::unordered_map<std::string_view, size_t> actionIndex;
 
 	ActionDef *findAction(std::string_view actionName);
 	const ActionDef *findAction(std::string_view actionName) const;
+	void rebuildIndex();
 	void resetRuntime();
 	void clear();
 };
@@ -313,6 +315,7 @@ private:
 	std::vector<Context *> active;
 
 	std::vector<RawEvent> queue;
+	std::vector<RawEvent> drainedEvents;
 	std::mutex queueMutex;
 	uint64_t nextEventSeq = 0;
 

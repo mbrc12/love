@@ -1002,6 +1002,7 @@ int contextUnbind(lua_State *L)
 		if (std::string_view(it->name) == name)
 		{
 			context->actions.erase(it);
+			context->rebuildIndex();
 			break;
 		}
 	}

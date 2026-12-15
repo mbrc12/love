@@ -5,12 +5,15 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <ctime>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -27,6 +30,7 @@
 #include <csignal>
 #include <netinet/in.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <unistd.h>
 #endif
 
@@ -396,6 +400,17 @@ void serveRequest(socket_t client, const fs::path &root)
 	}
 }
 
+void setReceiveTimeout(socket_t client)
+{
+#if defined(_WIN32)
+	DWORD timeoutMs = 5000;
+	setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, (const char *) &timeoutMs, sizeof(timeoutMs));
+#else
+	timeval timeout{5, 0};
+	setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+#endif
+}
+
 int runServer(const fs::path &root)
 {
 #if defined(_WIN32)
@@ -440,20 +455,58 @@ int runServer(const fs::path &root)
 	std::cout << "Open: http://127.0.0.1:" << ntohs(address.sin_port) << "/\n";
 	std::cout << "Press Ctrl-C to stop.\n" << std::flush;
 
-	while (true)
+	// Browsers open speculative connections and may leave them idle. Use a bounded
+	// worker pool with a receive timeout so those connections cannot leak threads or
+	// block real requests.
+	constexpr size_t WORKER_COUNT = 8;
+	std::mutex queueMutex;
+	std::condition_variable queueCv;
+	std::deque<socket_t> pending;
+	std::vector<std::thread> workers;
+	workers.reserve(WORKER_COUNT);
+
+	for (size_t i = 0; i < WORKER_COUNT; i++)
+	{
+		workers.emplace_back([&]() {
+			for (;;)
+			{
+				socket_t client = INVALID_SOCKET_VALUE;
+				{
+					std::unique_lock<std::mutex> lock(queueMutex);
+					queueCv.wait(lock, [&]() { return !pending.empty(); });
+					client = pending.front();
+					pending.pop_front();
+				}
+
+				try
+				{
+					serveRequest(client, root);
+				}
+				catch (...)
+				{
+				}
+				closeSocket(client);
+			}
+		});
+	}
+
+	for (;;)
 	{
 		sockaddr_in peer{};
 		socklen_type peerLength = sizeof(peer);
 		socket_t client = accept(listener, (sockaddr *) &peer, &peerLength);
 		if (client == INVALID_SOCKET_VALUE)
+		{
+			std::this_thread::sleep_for(std::chrono::milliseconds(50));
 			continue;
+		}
 
-		// Browsers open speculative connections. Handle each socket separately so an
-		// idle preconnect cannot block the next request.
-		std::thread([client, root]() {
-			serveRequest(client, root);
-			closeSocket(client);
-		}).detach();
+		setReceiveTimeout(client);
+		{
+			std::lock_guard<std::mutex> lock(queueMutex);
+			pending.push_back(client);
+		}
+		queueCv.notify_one();
 	}
 }
 

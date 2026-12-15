@@ -86,6 +86,8 @@ private:
 	double y = 0.0;
 	double zoom = 1.0;
 	double rotation = 0.0;
+	double cosRotation = 1.0;
+	double sinRotation = 0.0;
 
 	bool limited = false;
 	double limitLeft = 0.0;
