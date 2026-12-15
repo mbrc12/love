@@ -44,6 +44,10 @@
 // C
 #include <cstdio>
 
+#ifdef LOVE_EMSCRIPTEN
+#include <emscripten/emscripten.h>
+#endif
+
 #ifdef LOVE_GRAPHICS_VULKAN
 #include <SDL3/SDL_vulkan.h>
 #endif
@@ -1647,3 +1651,32 @@ EnumMap<Window::SystemTheme, SDL_SystemTheme, Window::THEME_MAX_ENUM> Window::sy
 } // sdl
 } // window
 } // love
+
+#ifdef LOVE_EMSCRIPTEN
+extern "C"
+{
+	EMSCRIPTEN_KEEPALIVE void love_web_set_window_size(int width, int height)
+	{
+		if (width <= 0 || height <= 0)
+			return;
+		auto window = love::Module::getInstance<love::window::Window>(love::Module::M_WINDOW);
+		if (window == nullptr)
+			return;
+		SDL_Window *sdlWindow = static_cast<SDL_Window *>(window->getHandle());
+		if (sdlWindow != nullptr)
+			SDL_SetWindowSize(sdlWindow, width, height);
+	}
+
+	EMSCRIPTEN_KEEPALIVE int love_web_get_window_width()
+	{
+		auto window = love::Module::getInstance<love::window::Window>(love::Module::M_WINDOW);
+		return window != nullptr ? window->getWidth() : 0;
+	}
+
+	EMSCRIPTEN_KEEPALIVE int love_web_get_window_height()
+	{
+		auto window = love::Module::getInstance<love::window::Window>(love::Module::M_WINDOW);
+		return window != nullptr ? window->getHeight() : 0;
+	}
+}
+#endif

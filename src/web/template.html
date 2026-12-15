@@ -56,12 +56,64 @@
             canvas.addEventListener("pointerdown", (event) => {
                 if (event.button !== 0) return;      // left button or touch only
                 if (fullscreenElement()) return;     // already fullscreen, leave it alone
+                var size = loveWindowGetSize();
+                if (size) {
+                    windowedWidth = size.width;
+                    windowedHeight = size.height;
+                }
                 enterFullscreen(container);
             });
 
-            // Scale drawing-buffer pixels by a whole number of device pixels.
-            // If the buffer is larger than the frame, shrink it to fit instead.
+            // Windowed mode scales the fixed game buffer with CSS. Fullscreen gives
+            // LÖVE the real fullscreen logical size and renders 1:1, so screen-space
+            // overlays such as ImGui keep their normal size.
+            var fullscreenWidth = 0, fullscreenHeight = 0;
+            var windowedWidth = 0, windowedHeight = 0;
+
+            function loveWindowGetSize() {
+                if (typeof Module === "undefined" || !Module
+                    || typeof Module._love_web_get_window_width !== "function"
+                    || typeof Module._love_web_get_window_height !== "function")
+                    return null;
+                var width = Module._love_web_get_window_width();
+                var height = Module._love_web_get_window_height();
+                if (!(width > 0 && height > 0)) return null;
+                return { width: width, height: height };
+            }
+
+            function loveWindowSetSize(width, height) {
+                if (typeof Module === "undefined" || !Module
+                    || typeof Module._love_web_set_window_size !== "function")
+                    return false;
+                Module._love_web_set_window_size(width, height);
+                return true;
+            }
+
             function fitCanvas() {
+                if (fullscreenElement() === container) {
+                    var frameWidth = container.clientWidth || window.innerWidth;
+                    var frameHeight = container.clientHeight || window.innerHeight;
+                    if (frameWidth > 0 && frameHeight > 0) {
+                        if (fullscreenWidth !== frameWidth || fullscreenHeight !== frameHeight) {
+                            fullscreenWidth = frameWidth;
+                            fullscreenHeight = frameHeight;
+                            loveWindowSetSize(frameWidth, frameHeight);
+                        }
+                        canvas.style.setProperty("--canvas-width", frameWidth + "px");
+                        canvas.style.setProperty("--canvas-height", frameHeight + "px");
+                    }
+                    return;
+                }
+
+                if (fullscreenWidth || fullscreenHeight) {
+                    fullscreenWidth = 0;
+                    fullscreenHeight = 0;
+                    if (windowedWidth > 0 && windowedHeight > 0)
+                        loveWindowSetSize(windowedWidth, windowedHeight);
+                }
+
+                // Scale drawing-buffer pixels by a whole number of device pixels.
+                // If the buffer is larger than the frame, shrink it to fit instead.
                 var width = canvas.width, height = canvas.height;
                 var frameWidth = container.clientWidth, frameHeight = container.clientHeight;
                 if (width <= 1 || height <= 1 || !frameWidth || !frameHeight) return;
@@ -84,6 +136,13 @@
             function onFrameFullscreenChange(event) {
                 if (event.target !== container) return;
                 event.stopPropagation();
+                if (fullscreenElement() === container && (!windowedWidth || !windowedHeight)) {
+                    var size = loveWindowGetSize();
+                    if (size) {
+                        windowedWidth = size.width;
+                        windowedHeight = size.height;
+                    }
+                }
                 fitCanvas();
                 setFocus();
             }
