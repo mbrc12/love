@@ -316,7 +316,7 @@ int w_Camera_getInverseTransform(lua_State *L)
 {
 	Camera *camera = checkCamera(L, 1);
 	math::Transform *transform = nullptr;
-	luax_catchexcept(L, [&]() { transform = new math::Transform(camera->getMatrix().inverse()); });
+	luax_catchexcept(L, [&]() { transform = new math::Transform(camera->getInverseMatrix()); });
 	luax_pushtype(L, transform);
 	transform->release();
 	return 1;

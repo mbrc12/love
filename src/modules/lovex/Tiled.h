@@ -277,6 +277,8 @@ private:
 	std::vector<TiledObject> objects;
 };
 
+class TiledTextureCache;
+
 class TiledMap : public Object
 {
 public:
@@ -284,7 +286,8 @@ public:
 	static love::Type type;
 
 	// Loads a .tmj or .json file through love.filesystem. Throws love::Exception.
-	static TiledMap *load(const std::string &filename);
+	// A non-null cache shares tileset textures between loads of the same path.
+	static TiledMap *load(const std::string &filename, TiledTextureCache *textureCache = nullptr);
 
 	TiledMap();
 	virtual ~TiledMap();

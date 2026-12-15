@@ -73,12 +73,14 @@ public:
 	Vector2 viewportToWorld(double x, double y) const;
 
 	Matrix4 getMatrix() const;
+	Matrix4 getInverseMatrix() const;
 
 private:
 
 	friend class Viewport;
 
 	void invalidate() { viewport = nullptr; }
+	void invalidateMatrix() const;
 	void clamp();
 
 	Viewport *viewport;
@@ -88,6 +90,10 @@ private:
 	double rotation = 0.0;
 	double cosRotation = 1.0;
 	double sinRotation = 0.0;
+	mutable Matrix4 cachedMatrix;
+	mutable Matrix4 cachedInverseMatrix;
+	mutable bool cachedMatrixValid = false;
+	mutable bool cachedInverseMatrixValid = false;
 
 	bool limited = false;
 	double limitLeft = 0.0;

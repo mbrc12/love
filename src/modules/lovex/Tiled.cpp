@@ -20,6 +20,7 @@
 
 // LOVE
 #include "Tiled.h"
+#include "TiledImageLoader.h"
 #include "common/Exception.h"
 #include "common/Module.h"
 #include "filesystem/Filesystem.h"
@@ -41,9 +42,6 @@ namespace love
 {
 namespace lovex
 {
-
-// Declared in Tiled.h; defined in TiledImageLoader.cpp.
-graphics::Texture *loadTilesetImage(const std::string &path);
 
 namespace
 {
@@ -414,7 +412,7 @@ int TiledMap::getTilesetIndexOf(const TiledTileset *set) const
 	return -1;
 }
 
-TiledMap *TiledMap::load(const std::string &filename)
+TiledMap *TiledMap::load(const std::string &filename, TiledTextureCache *textureCache)
 {
 	auto filesystem = Module::getInstance<filesystem::Filesystem>(Module::M_FILESYSTEM);
 	auto imageModule = Module::getInstance<image::Image>(Module::M_IMAGE);
@@ -476,7 +474,9 @@ TiledMap *TiledMap::load(const std::string &filename)
 			int spacing = static_cast<int>(optionalNumber(raw, "spacing", 0));
 			std::string imagePath = requireString(raw, "image", "A Tiled tileset");
 
-			graphics::Texture *texture = loadTilesetImage(resolvePath(baseDir, imagePath));
+			std::string resolvedImage = resolvePath(baseDir, imagePath);
+			graphics::Texture *texture = textureCache ? textureCache->load(resolvedImage)
+				: loadTilesetImage(resolvedImage);
 			if (texture == nullptr)
 				fail("Could not load Tiled tileset image: " + imagePath);
 

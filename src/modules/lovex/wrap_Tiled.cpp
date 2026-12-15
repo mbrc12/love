@@ -20,10 +20,13 @@
 
 // LOVE
 #include "wrap_Tiled.h"
+#include "TiledImageLoader.h"
 #include "common/Module.h"
 #include "common/StringMap.h"
 #include "graphics/Graphics.h"
 #include "math/Transform.h"
+
+#include <new>
 
 namespace love
 {
@@ -336,12 +339,47 @@ static bool pushTilesetField(lua_State *L, Object *object, const char *key)
 // --- lovex.tiled --------------------------------------------------------------------------
 
 
+namespace
+{
+
+char TEXTURE_CACHE_REGISTRY_KEY = 0;
+
+int textureCacheGC(lua_State *L)
+{
+	TiledTextureCache *cache = static_cast<TiledTextureCache *>(lua_touserdata(L, 1));
+	if (cache != nullptr)
+		cache->~TiledTextureCache();
+	return 0;
+}
+
+TiledTextureCache *getTextureCache(lua_State *L)
+{
+	lua_rawgetp(L, LUA_REGISTRYINDEX, &TEXTURE_CACHE_REGISTRY_KEY);
+	TiledTextureCache *cache = static_cast<TiledTextureCache *>(lua_touserdata(L, -1));
+	lua_pop(L, 1);
+	return cache;
+}
+
+void createTextureCache(lua_State *L)
+{
+	void *mem = lua_newuserdatauv(L, sizeof(TiledTextureCache), 0);
+	new (mem) TiledTextureCache();
+	luaL_newmetatable(L, "lovex.TiledTextureCache");
+	lua_pushcfunction(L, textureCacheGC);
+	lua_setfield(L, -2, "__gc");
+	lua_setmetatable(L, -2);
+	lua_rawsetp(L, LUA_REGISTRYINDEX, &TEXTURE_CACHE_REGISTRY_KEY);
+}
+
+} // namespace
+
 int w_tiled_load(lua_State *L)
 {
 	const char *filename = luaL_checkstring(L, 1);
 
 	TiledMap *map = nullptr;
-	luax_catchexcept(L, [&]() { map = TiledMap::load(filename); });
+	TiledTextureCache *cache = getTextureCache(L);
+	luax_catchexcept(L, [&]() { map = TiledMap::load(filename, cache); });
 
 	luax_pushtype(L, map);
 	map->release();
@@ -577,9 +615,17 @@ static const luaL_Reg w_TiledObjectLayer_functions[] =
 	{ 0, 0 }
 };
 
+int w_tiled_clearTextureCache(lua_State *L)
+{
+	if (TiledTextureCache *cache = getTextureCache(L))
+		cache->clear();
+	return 0;
+}
+
 static const luaL_Reg tiled_functions[] =
 {
 	{ "load", w_tiled_load },
+	{ "clearTextureCache", w_tiled_clearTextureCache },
 	{ 0, 0 }
 };
 
@@ -592,6 +638,8 @@ extern "C" int luaopen_lovex_tiled(lua_State *L)
 	luax_register_type(L, &TiledTileset::type, w_TiledTileset_functions, nullptr);
 	luax_register_type(L, &TiledTileLayer::type, w_TiledTileLayer_functions, nullptr);
 	luax_register_type(L, &TiledObjectLayer::type, w_TiledObjectLayer_functions, nullptr);
+
+	createTextureCache(L);
 
 	installFields(L, TiledMap::type, pushMapField);
 	installFields(L, TiledTileset::type, pushTilesetField);

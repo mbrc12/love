@@ -58,15 +58,23 @@ Camera::Camera(Viewport *viewport_)
 {
 }
 
+void Camera::invalidateMatrix() const
+{
+	cachedMatrixValid = false;
+	cachedInverseMatrixValid = false;
+}
+
 void Camera::setX(double value)
 {
 	x = value;
+	invalidateMatrix();
 	clamp();
 }
 
 void Camera::setY(double value)
 {
 	y = value;
+	invalidateMatrix();
 	clamp();
 }
 
@@ -74,6 +82,7 @@ void Camera::setPosition(double x_, double y_)
 {
 	x = x_;
 	y = y_;
+	invalidateMatrix();
 	clamp();
 }
 
@@ -83,6 +92,7 @@ void Camera::setZoom(double value)
 		throw love::Exception("Camera zoom must be a positive finite number");
 
 	zoom = value;
+	invalidateMatrix();
 	clamp();
 }
 
@@ -94,6 +104,7 @@ void Camera::setRotation(double value)
 	rotation = value;
 	cosRotation = std::cos(rotation);
 	sinRotation = std::sin(rotation);
+	invalidateMatrix();
 	clamp();
 }
 
@@ -109,12 +120,14 @@ void Camera::setLimits(double left, double top, double right, double bottom)
 	limitTop = top;
 	limitRight = right;
 	limitBottom = bottom;
+	invalidateMatrix();
 	clamp();
 }
 
 void Camera::clearLimits()
 {
 	limited = false;
+	invalidateMatrix();
 }
 
 void Camera::clamp()
@@ -167,6 +180,8 @@ void Camera::clamp()
 		y = (limitTop + limitBottom) * 0.5 - (minDy + maxDy) * 0.5;
 	else
 		y = clampValue(y, lowY, highY);
+
+	invalidateMatrix();
 }
 
 Vector2 Camera::worldToViewport(double wx, double wy) const
@@ -205,12 +220,27 @@ Matrix4 Camera::getMatrix() const
 {
 	if (viewport == nullptr)
 		throw love::Exception("Camera's Viewport has been destroyed");
-	const double anchorX = viewport->getCameraMode() == CameraMode::CENTER ? viewport->getWidth() * 0.5 : 0.0;
-	const double anchorY = viewport->getCameraMode() == CameraMode::CENTER ? viewport->getHeight() * 0.5 : 0.0;
-	Matrix4 matrix;
-	matrix.setTransformation((float) anchorX, (float) anchorY, (float) rotation,
-		(float) zoom, (float) zoom, (float) x, (float) y, 0.0f, 0.0f);
-	return matrix;
+	if (!cachedMatrixValid)
+	{
+		const double anchorX = viewport->getCameraMode() == CameraMode::CENTER ? viewport->getWidth() * 0.5 : 0.0;
+		const double anchorY = viewport->getCameraMode() == CameraMode::CENTER ? viewport->getHeight() * 0.5 : 0.0;
+		cachedMatrix.setTransformation((float) anchorX, (float) anchorY, (float) rotation,
+			(float) zoom, (float) zoom, (float) x, (float) y, 0.0f, 0.0f);
+		cachedMatrixValid = true;
+	}
+	return cachedMatrix;
+}
+
+Matrix4 Camera::getInverseMatrix() const
+{
+	if (viewport == nullptr)
+		throw love::Exception("Camera's Viewport has been destroyed");
+	if (!cachedInverseMatrixValid)
+	{
+		cachedInverseMatrix = getMatrix().inverse();
+		cachedInverseMatrixValid = true;
+	}
+	return cachedInverseMatrix;
 }
 
 Viewport::Viewport(int width_, int height_, int msaa_, PixelFormat format_, CameraMode mode)
@@ -239,6 +269,7 @@ void Viewport::setSize(int width_, int height_)
 	width = width_;
 	height = height_;
 	createCanvas();
+	camera->invalidateMatrix();
 	camera->clamp();
 }
 

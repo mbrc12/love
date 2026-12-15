@@ -62,5 +62,57 @@ graphics::Texture *loadTilesetImage(const std::string &path)
 	return texture;
 }
 
+void TiledTextureCache::clear()
+{
+	entries.clear();
+}
+
+graphics::Texture *TiledTextureCache::load(const std::string &path)
+{
+	auto filesystem = Module::getInstance<filesystem::Filesystem>(Module::M_FILESYSTEM);
+	auto gfx = Module::getInstance<graphics::Graphics>(Module::M_GRAPHICS);
+
+	if (filesystem == nullptr || gfx == nullptr)
+		throw love::Exception("lovex.tiled requires the filesystem and graphics modules");
+
+	if (owner != gfx)
+	{
+		entries.clear();
+		owner = gfx;
+	}
+
+	filesystem::Filesystem::Info info{};
+	bool hasInfo = filesystem->getInfo(path.c_str(), info);
+
+	auto it = entries.find(path);
+	if (it != entries.end())
+	{
+		Entry &entry = it->second;
+		bool stale = false;
+		if (hasInfo && entry.hasInfo)
+		{
+			if (info.size >= 0 && entry.size >= 0 && info.size != entry.size)
+				stale = true;
+			if (info.modtime >= 0 && entry.modtime >= 0 && info.modtime != entry.modtime)
+				stale = true;
+		}
+
+		if (!stale)
+		{
+			entry.texture->retain();
+			return entry.texture.get();
+		}
+		entries.erase(it);
+	}
+
+	graphics::Texture *texture = loadTilesetImage(path);
+	Entry &entry = entries[path];
+	entry.texture.set(texture, Acquire::RETAIN);
+	entry.hasInfo = hasInfo;
+	entry.size = hasInfo ? info.size : -1;
+	entry.modtime = hasInfo ? info.modtime : -1;
+	return texture;
+}
+
 } // lovex
 } // love
