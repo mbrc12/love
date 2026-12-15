@@ -1,0 +1,261 @@
+/**
+ * Copyright (c) 2006-2026 LOVE Development Team
+ *
+ * This software is provided 'as-is', without any express or implied
+ * warranty.  In no event will the authors be held liable for any damages
+ * arising from the use of this software.
+ *
+ * Permission is granted to anyone to use this software for any purpose,
+ * including commercial applications, and to alter it and redistribute it
+ * freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software
+ *    in a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ * 3. This notice may not be removed or altered from any source distribution.
+ **/
+
+#include "Viewport.h"
+
+// LOVE
+#include "common/Exception.h"
+#include "common/Module.h"
+#include "graphics/Graphics.h"
+
+// STD
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
+namespace love
+{
+namespace lovex
+{
+
+love::Type Camera::type("ViewportCamera", &Object::type);
+love::Type Viewport::type("Viewport", &Object::type);
+
+namespace
+{
+
+inline bool finiteNumber(double value)
+{
+	return std::isfinite(value);
+}
+
+inline double clampValue(double value, double low, double high)
+{
+	return std::min(std::max(value, low), high);
+}
+
+} // namespace
+
+Camera::Camera(Viewport *viewport_)
+	: viewport(viewport_)
+{
+}
+
+void Camera::setX(double value)
+{
+	x = value;
+	clamp();
+}
+
+void Camera::setY(double value)
+{
+	y = value;
+	clamp();
+}
+
+void Camera::setPosition(double x_, double y_)
+{
+	x = x_;
+	y = y_;
+	clamp();
+}
+
+void Camera::setZoom(double value)
+{
+	if (!(value > 0.0) || !finiteNumber(value))
+		throw love::Exception("Camera zoom must be a positive finite number");
+
+	zoom = value;
+	clamp();
+}
+
+void Camera::setRotation(double value)
+{
+	if (!finiteNumber(value))
+		throw love::Exception("Camera rotation must be finite");
+
+	rotation = value;
+	clamp();
+}
+
+void Camera::setLimits(double left, double top, double right, double bottom)
+{
+	if (std::isnan(left) || std::isnan(top) || std::isnan(right) || std::isnan(bottom))
+		throw love::Exception("Camera limits must not be NaN");
+	if (left > right || top > bottom)
+		throw love::Exception("Camera limits must satisfy left <= right and top <= bottom");
+
+	limited = true;
+	limitLeft = left;
+	limitTop = top;
+	limitRight = right;
+	limitBottom = bottom;
+	clamp();
+}
+
+void Camera::clearLimits()
+{
+	limited = false;
+}
+
+void Camera::clamp()
+{
+	if (viewport == nullptr || !limited)
+		return;
+
+	const double anchorX = viewport->getCameraMode() == CameraMode::CENTER ? viewport->getWidth() * 0.5 : 0.0;
+	const double anchorY = viewport->getCameraMode() == CameraMode::CENTER ? viewport->getHeight() * 0.5 : 0.0;
+
+	const double c = std::cos(rotation);
+	const double s = std::sin(rotation);
+
+	double minDx = std::numeric_limits<double>::infinity();
+	double maxDx = -std::numeric_limits<double>::infinity();
+	double minDy = std::numeric_limits<double>::infinity();
+	double maxDy = -std::numeric_limits<double>::infinity();
+
+	const double corners[4][2] = {
+		{0.0, 0.0},
+		{(double) viewport->getWidth(), 0.0},
+		{0.0, (double) viewport->getHeight()},
+		{(double) viewport->getWidth(), (double) viewport->getHeight()},
+	};
+
+	for (const auto &corner : corners)
+	{
+		// Inverse of: screen = anchor + zoom * rotate(world - camera).
+		double px = (corner[0] - anchorX) / zoom;
+		double py = (corner[1] - anchorY) / zoom;
+		double dx = px * c + py * s;
+		double dy = -px * s + py * c;
+
+		minDx = std::min(minDx, dx);
+		maxDx = std::max(maxDx, dx);
+		minDy = std::min(minDy, dy);
+		maxDy = std::max(maxDy, dy);
+	}
+
+	double lowX = limitLeft - minDx;
+	double highX = limitRight - maxDx;
+	if (lowX > highX)
+		x = (limitLeft + limitRight) * 0.5 - (minDx + maxDx) * 0.5;
+	else
+		x = clampValue(x, lowX, highX);
+
+	double lowY = limitTop - minDy;
+	double highY = limitBottom - maxDy;
+	if (lowY > highY)
+		y = (limitTop + limitBottom) * 0.5 - (minDy + maxDy) * 0.5;
+	else
+		y = clampValue(y, lowY, highY);
+}
+
+Vector2 Camera::worldToViewport(double wx, double wy) const
+{
+	if (viewport == nullptr)
+		throw love::Exception("Camera's Viewport has been destroyed");
+	const double anchorX = viewport->getCameraMode() == CameraMode::CENTER ? viewport->getWidth() * 0.5 : 0.0;
+	const double anchorY = viewport->getCameraMode() == CameraMode::CENTER ? viewport->getHeight() * 0.5 : 0.0;
+	const double c = std::cos(rotation);
+	const double s = std::sin(rotation);
+	const double dx = wx - x;
+	const double dy = wy - y;
+
+	return Vector2(
+		(float) (anchorX + zoom * (dx * c - dy * s)),
+		(float) (anchorY + zoom * (dx * s + dy * c)));
+}
+
+Vector2 Camera::viewportToWorld(double vx, double vy) const
+{
+	if (viewport == nullptr)
+		throw love::Exception("Camera's Viewport has been destroyed");
+	const double anchorX = viewport->getCameraMode() == CameraMode::CENTER ? viewport->getWidth() * 0.5 : 0.0;
+	const double anchorY = viewport->getCameraMode() == CameraMode::CENTER ? viewport->getHeight() * 0.5 : 0.0;
+	const double c = std::cos(rotation);
+	const double s = std::sin(rotation);
+	const double px = (vx - anchorX) / zoom;
+	const double py = (vy - anchorY) / zoom;
+
+	return Vector2(
+		(float) (x + px * c + py * s),
+		(float) (y - px * s + py * c));
+}
+
+Matrix4 Camera::getMatrix() const
+{
+	if (viewport == nullptr)
+		throw love::Exception("Camera's Viewport has been destroyed");
+	const double anchorX = viewport->getCameraMode() == CameraMode::CENTER ? viewport->getWidth() * 0.5 : 0.0;
+	const double anchorY = viewport->getCameraMode() == CameraMode::CENTER ? viewport->getHeight() * 0.5 : 0.0;
+	Matrix4 matrix;
+	matrix.setTransformation((float) anchorX, (float) anchorY, (float) rotation,
+		(float) zoom, (float) zoom, (float) x, (float) y, 0.0f, 0.0f);
+	return matrix;
+}
+
+Viewport::Viewport(int width_, int height_, int msaa_, PixelFormat format_, CameraMode mode)
+	: width(width_), height(height_), msaa(msaa_), format(format_), cameraMode(mode)
+{
+	if (width <= 0 || height <= 0)
+		throw love::Exception("Viewport width and height must be positive");
+	if (msaa < 0)
+		throw love::Exception("Viewport MSAA must be non-negative");
+
+	camera.set(new Camera(this), Acquire::NORETAIN);
+	createCanvas();
+}
+
+Viewport::~Viewport()
+{
+	if (camera.get() != nullptr)
+		camera->invalidate();
+}
+
+void Viewport::setSize(int width_, int height_)
+{
+	if (width_ <= 0 || height_ <= 0)
+		throw love::Exception("Viewport width and height must be positive");
+
+	width = width_;
+	height = height_;
+	createCanvas();
+	camera->clamp();
+}
+
+void Viewport::createCanvas()
+{
+	auto gfx = Module::getInstance<graphics::Graphics>(Module::M_GRAPHICS);
+	if (gfx == nullptr)
+		throw love::Exception("love.graphics must be created before a Viewport");
+
+	graphics::Texture::Settings settings;
+	settings.width = width;
+	settings.height = height;
+	settings.renderTarget = true;
+	settings.format = format;
+	settings.msaa = msaa;
+	settings.dpiScale = 1.0f;
+
+	canvas.set(gfx->newTexture(settings), Acquire::NORETAIN);
+}
+
+} // lovex
+} // love

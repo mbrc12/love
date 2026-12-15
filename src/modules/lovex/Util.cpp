@@ -19,8 +19,14 @@
  **/
 
 #include "Util.h"
+#include "wrap_Math.h"
+
+// LOVE
+#include "math/Transform.h"
 
 // STD
+#include <algorithm>
+#include <cmath>
 #include <cctype>
 #include <cstring>
 #include <string>
@@ -309,6 +315,103 @@ int w_ends_with(lua_State *L)
 	return 1;
 }
 
+int w_fit(lua_State *L)
+{
+	double contentWidth = luaL_checknumber(L, 1);
+	double contentHeight = luaL_checknumber(L, 2);
+	double containerWidth = luaL_checknumber(L, 3);
+	double containerHeight = luaL_checknumber(L, 4);
+
+	if (!(contentWidth > 0.0) || !(contentHeight > 0.0) ||
+		!(containerWidth > 0.0) || !(containerHeight > 0.0) ||
+		!std::isfinite(contentWidth) || !std::isfinite(contentHeight) ||
+		!std::isfinite(containerWidth) || !std::isfinite(containerHeight))
+		return luaL_error(L, "fit dimensions must be positive finite numbers");
+
+	bool integerScale = false;
+	if (!lua_isnoneornil(L, 5))
+	{
+		luaL_checktype(L, 5, LUA_TTABLE);
+		lua_getfield(L, 5, "integer");
+		if (!lua_isnil(L, -1))
+			integerScale = lua_toboolean(L, -1) != 0;
+		lua_pop(L, 1);
+	}
+
+	double scale = std::min(containerWidth / contentWidth, containerHeight / contentHeight);
+	if (integerScale)
+	{
+		scale = std::floor(scale);
+		if (scale < 1.0)
+			scale = 1.0;
+	}
+
+	double width = contentWidth * scale;
+	double height = contentHeight * scale;
+	double x = (containerWidth - width) / 2.0;
+	double y = (containerHeight - height) / 2.0;
+
+	lua_createtable(L, 0, 5);
+	lua_pushnumber(L, x);
+	lua_setfield(L, -2, "x");
+	lua_pushnumber(L, y);
+	lua_setfield(L, -2, "y");
+	lua_pushnumber(L, scale);
+	lua_setfield(L, -2, "scale");
+	lua_pushnumber(L, width);
+	lua_setfield(L, -2, "width");
+	lua_pushnumber(L, height);
+	lua_setfield(L, -2, "height");
+	return 1;
+}
+
+double readFitField(lua_State *L, int idx, const char *name, bool positive)
+{
+	idx = lua_absindex(L, idx);
+	lua_getfield(L, idx, name);
+	double value = luaL_checknumber(L, -1);
+	lua_pop(L, 1);
+	if (!std::isfinite(value) || (positive && !(value > 0.0)))
+		luaL_error(L, "fit.%s must be %s finite number", name, positive ? "a positive" : "a");
+	return value;
+}
+
+int w_screenToCanvas(lua_State *L)
+{
+	double x = luaL_checknumber(L, 1);
+	double y = luaL_checknumber(L, 2);
+	double fitX = readFitField(L, 3, "x", false);
+	double fitY = readFitField(L, 3, "y", false);
+	double scale = readFitField(L, 3, "scale", true);
+	pushVec2(L, Vec2((x - fitX) / scale, (y - fitY) / scale));
+	return 1;
+}
+
+int w_canvasToScreen(lua_State *L)
+{
+	double x = luaL_checknumber(L, 1);
+	double y = luaL_checknumber(L, 2);
+	double fitX = readFitField(L, 3, "x", false);
+	double fitY = readFitField(L, 3, "y", false);
+	double scale = readFitField(L, 3, "scale", true);
+	pushVec2(L, Vec2(x * scale + fitX, y * scale + fitY));
+	return 1;
+}
+
+int w_screenToCanvasTransform(lua_State *L)
+{
+	double fitX = readFitField(L, 1, "x", false);
+	double fitY = readFitField(L, 1, "y", false);
+	double scale = readFitField(L, 1, "scale", true);
+
+	math::Transform *transform = new math::Transform();
+	transform->scale((float) (1.0 / scale), (float) (1.0 / scale));
+	transform->translate((float) -fitX, (float) -fitY);
+	luax_pushtype(L, transform);
+	transform->release();
+	return 1;
+}
+
 static const luaL_Reg functions[] = {
 	{"copy", w_copy},
 	{"merge", w_merge},
@@ -325,6 +428,10 @@ static const luaL_Reg functions[] = {
 	{"trim", w_trim},
 	{"starts_with", w_starts_with},
 	{"ends_with", w_ends_with},
+	{"fit", w_fit},
+	{"screenToCanvas", w_screenToCanvas},
+	{"canvasToScreen", w_canvasToScreen},
+	{"screenToCanvasTransform", w_screenToCanvasTransform},
 	{0, 0}
 };
 

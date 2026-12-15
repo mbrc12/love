@@ -852,6 +852,8 @@ add_library(love_lovex STATIC
 	src/modules/lovex/TiledImageLoader.cpp
 	src/modules/lovex/TiledImageLoader.h
 	src/modules/lovex/Vec.h
+	src/modules/lovex/Viewport.cpp
+	src/modules/lovex/Viewport.h
 	src/modules/lovex/wrap_Aabb.cpp
 	src/modules/lovex/wrap_Aabb.h
 	src/modules/lovex/Util.cpp
@@ -864,6 +866,8 @@ add_library(love_lovex STATIC
 	src/modules/lovex/wrap_Random.h
 	src/modules/lovex/wrap_Tiled.cpp
 	src/modules/lovex/wrap_Tiled.h
+	src/modules/lovex/wrap_Viewport.cpp
+	src/modules/lovex/wrap_Viewport.h
 )
 target_link_libraries(love_lovex PUBLIC
 	lovedep::Lua
