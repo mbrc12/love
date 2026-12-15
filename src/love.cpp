@@ -165,6 +165,7 @@ static void print_usage()
         "\n"
         "usage:\n"
         "    love --web-build GAME [OUTPUT]   packages a game for the web\n"
+        "    love --web [GAME]                packages and serves a game locally\n"
         "    love --version                  prints LOVE version and quits\n"
         "    love --help                     prints this message and quits\n"
         "    love path/to/gamedir            runs the game from the given directory which contains a main.lua file\n"
@@ -179,6 +180,11 @@ static DoneAction runlove(int argc, char **argv, int &retval, love::Variant &res
 	if (argc > 1 && strcmp(argv[1], "--web-build") == 0)
 	{
 		retval = buildWebGame(argc, argv);
+		return DONE_QUIT;
+	}
+	if (argc > 1 && strcmp(argv[1], "--web") == 0)
+	{
+		retval = serveWebGame(argc, argv);
 		return DONE_QUIT;
 	}
 #endif

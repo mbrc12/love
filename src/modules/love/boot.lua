@@ -159,6 +159,8 @@ function love.boot()
 https://love2d.org
 
 usage:
+    love --web-build GAME [OUTPUT]  packages a game for the web
+    love --web [GAME]               packages and serves a game locally
     love --version                  prints LOVE version and quits
     love --help                     prints this message and quits
     love path/to/gamedir            runs the game from the given directory which contains a main.lua file

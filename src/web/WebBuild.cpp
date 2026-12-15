@@ -2,15 +2,33 @@
 
 #include <zlib.h>
 
+#include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdint>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
+
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
+#include <arpa/inet.h>
+#include <csignal>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
 
 extern "C" {
 extern unsigned char love_web_runtime_js[], love_web_runtime_wasm[];
@@ -47,24 +65,58 @@ struct Entry {
 };
 
 // Write a standard, uncompressed ZIP. LÖVE loads game.data as a .love archive.
-void makeArchive(const fs::path &game, const fs::path &output, const fs::path &archivePath)
+void makeArchive(const fs::path &source, const fs::path &output, const fs::path &archivePath)
 {
+    std::vector<std::pair<std::string, fs::path>> files;
+
+    if (fs::is_directory(source))
+    {
+        std::error_code error;
+        fs::path canonicalOutput = fs::weakly_canonical(output, error);
+        std::string outputPath = canonicalOutput.generic_string();
+
+        for (auto it = fs::recursive_directory_iterator(source); it != fs::recursive_directory_iterator(); ++it)
+        {
+            const auto &path = it->path();
+            auto name = path.filename().string();
+            if (!name.empty() && name[0] == '.')
+            {
+                if (it->is_directory()) it.disable_recursion_pending();
+                continue;
+            }
+
+            std::error_code pathError;
+            fs::path canonicalPath = fs::weakly_canonical(path, pathError);
+            std::string pathString = canonicalPath.generic_string();
+            if (!outputPath.empty() && (pathString == outputPath || pathString.rfind(outputPath + "/", 0) == 0))
+            {
+                if (it->is_directory()) it.disable_recursion_pending();
+                continue;
+            }
+
+            if (!it->is_regular_file()) continue;
+            auto relative = fs::relative(path, source).generic_string();
+            if (relative.size() > 65535) throw std::runtime_error("ZIP path is too long: " + relative);
+            files.emplace_back(relative, path);
+        }
+    }
+    else if (fs::is_regular_file(source))
+    {
+        // A standalone .lua file becomes the archive's main.lua.
+        files.emplace_back("main.lua", source);
+    }
+    else
+    {
+        throw std::runtime_error("game must be a directory, .lua file or .love file");
+    }
+
     std::ofstream out(archivePath, std::ios::binary);
     if (!out) throw std::runtime_error("cannot create " + archivePath.string());
     std::vector<Entry> entries;
-    for (auto it = fs::recursive_directory_iterator(game); it != fs::recursive_directory_iterator(); ++it)
+
+    for (const auto &[relative, path] : files)
     {
-        const auto &path = it->path();
-        auto name = path.filename().string();
-        if ((!name.empty() && name[0] == '.') || fs::weakly_canonical(path) == output)
-        {
-            if (it->is_directory()) it.disable_recursion_pending();
-            continue;
-        }
-        if (!it->is_regular_file()) continue;
-        auto relative = fs::relative(path, game).generic_string();
-        if (relative.size() > 65535) throw std::runtime_error("ZIP path is too long: " + relative);
-        auto size = checked32(it->file_size());
+        auto size = checked32(fs::file_size(path));
         std::ifstream input(path, std::ios::binary);
         if (!input) throw std::runtime_error("cannot read " + path.string());
         Entry entry{relative, static_cast<uint32_t>(crc32(0L, Z_NULL, 0)), size, checked32(out.tellp())};
@@ -84,6 +136,7 @@ void makeArchive(const fs::path &game, const fs::path &output, const fs::path &a
         entries.push_back(entry);
         if (entries.size() > 65535) throw std::runtime_error("game has more than 65535 files");
     }
+
     uint32_t central = checked32(out.tellp());
     for (const auto &entry : entries)
     {
@@ -143,6 +196,267 @@ void writeFile(const fs::path &path, const std::string &value)
 {
     writeFile(path, reinterpret_cast<const unsigned char *>(value.data()), value.size());
 }
+
+#if defined(_WIN32)
+using socket_t = SOCKET;
+using socklen_type = int;
+const socket_t INVALID_SOCKET_VALUE = INVALID_SOCKET;
+#else
+using socket_t = int;
+using socklen_type = socklen_t;
+const socket_t INVALID_SOCKET_VALUE = -1;
+#endif
+
+void closeSocket(socket_t socket)
+{
+#if defined(_WIN32)
+	closesocket(socket);
+#else
+	close(socket);
+#endif
+}
+
+bool sendAll(socket_t socket, const char *data, size_t length)
+{
+	size_t sent = 0;
+	while (sent < length)
+	{
+#if defined(_WIN32)
+		int chunk = send(socket, data + sent, (int) std::min<size_t>(length - sent, 1 << 20), 0);
+#else
+		ssize_t chunk = send(socket, data + sent, std::min<size_t>(length - sent, 1 << 20), 0);
+#endif
+		if (chunk <= 0)
+			return false;
+		sent += (size_t) chunk;
+	}
+	return true;
+}
+
+std::string httpDate()
+{
+	std::time_t now = std::time(nullptr);
+	std::tm value{};
+#if defined(_WIN32)
+	gmtime_s(&value, &now);
+#else
+	gmtime_r(&now, &value);
+#endif
+	char buffer[64];
+	std::strftime(buffer, sizeof(buffer), "%a, %d %b %Y %H:%M:%S GMT", &value);
+	return buffer;
+}
+
+std::string contentType(const fs::path &path)
+{
+	std::string ext = path.extension().string();
+	for (char &c : ext)
+		c = (char) std::tolower((unsigned char) c);
+
+	if (ext == ".html") return "text/html; charset=utf-8";
+	if (ext == ".js" || ext == ".mjs") return "text/javascript; charset=utf-8";
+	if (ext == ".css") return "text/css; charset=utf-8";
+	if (ext == ".json") return "application/json";
+	if (ext == ".wasm") return "application/wasm";
+	if (ext == ".data") return "application/octet-stream";
+	if (ext == ".png") return "image/png";
+	if (ext == ".jpg" || ext == ".jpeg") return "image/jpeg";
+	if (ext == ".svg") return "image/svg+xml";
+	if (ext == ".ico") return "image/x-icon";
+	return "application/octet-stream";
+}
+
+std::string decodePath(const std::string &raw)
+{
+	std::string path = raw;
+	size_t end = path.find_first_of("?#");
+	if (end != std::string::npos)
+		path.resize(end);
+
+	std::string decoded;
+	decoded.reserve(path.size());
+	for (size_t i = 0; i < path.size(); i++)
+	{
+		if (path[i] == '%' && i + 2 < path.size())
+		{
+			auto hex = [](char c) -> int {
+				if (c >= '0' && c <= '9') return c - '0';
+				if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+				if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+				return -1;
+			};
+			int hi = hex(path[i + 1]);
+			int lo = hex(path[i + 2]);
+			if (hi < 0 || lo < 0)
+				return {};
+			decoded.push_back((char) ((hi << 4) | lo));
+			i += 2;
+		}
+		else
+		{
+			decoded.push_back(path[i]);
+		}
+	}
+	return decoded;
+}
+
+void sendError(socket_t client, int code, const char *message)
+{
+	std::string body = message;
+	std::string header = "HTTP/1.0 " + std::to_string(code) + " " + message + "\r\n"
+		+ "Server: love-web\r\n"
+		+ "Date: " + httpDate() + "\r\n"
+		+ "Content-Type: text/plain; charset=utf-8\r\n"
+		+ "Content-Length: " + std::to_string(body.size()) + "\r\n"
+		+ "Cache-Control: no-store\r\nConnection: close\r\n\r\n";
+	sendAll(client, header.data(), header.size());
+	sendAll(client, body.data(), body.size());
+}
+
+void serveRequest(socket_t client, const fs::path &root)
+{
+	char request[16384];
+	int length = (int) recv(client, request, sizeof(request) - 1, 0);
+	if (length <= 0)
+		return;
+	request[length] = '\0';
+
+	std::string line(request);
+	size_t lineEnd = line.find("\r\n");
+	if (lineEnd == std::string::npos)
+	{
+		sendError(client, 400, "Bad Request");
+		return;
+	}
+	line.resize(lineEnd);
+	size_t methodEnd = line.find(' ');
+	size_t pathEnd = line.find(' ', methodEnd + 1);
+	if (methodEnd == std::string::npos || pathEnd == std::string::npos || line.substr(0, methodEnd) != "GET")
+	{
+		sendError(client, 405, "Method Not Allowed");
+		return;
+	}
+
+	std::string path = decodePath(line.substr(methodEnd + 1, pathEnd - methodEnd - 1));
+	if (path.empty() || path[0] != '/')
+	{
+		sendError(client, 400, "Bad Request");
+		return;
+	}
+	if (path == "/")
+		path = "/index.html";
+
+	fs::path candidate = root / path.substr(1);
+	std::error_code error;
+	if (!fs::is_regular_file(candidate, error))
+	{
+		sendError(client, 404, "Not Found");
+		return;
+	}
+
+	fs::path canonical = fs::weakly_canonical(candidate, error);
+	fs::path canonicalRoot = fs::weakly_canonical(root, error);
+	std::string canonicalString = canonical.generic_string();
+	std::string rootString = canonicalRoot.generic_string();
+	if (error || (canonicalString != rootString && canonicalString.rfind(rootString + "/", 0) != 0))
+	{
+		sendError(client, 404, "Not Found");
+		return;
+	}
+
+	std::ifstream input(canonical, std::ios::binary);
+	if (!input)
+	{
+		sendError(client, 404, "Not Found");
+		return;
+	}
+	input.seekg(0, std::ios::end);
+	std::streamoff size = input.tellg();
+	input.seekg(0, std::ios::beg);
+	if (size < 0)
+	{
+		sendError(client, 500, "Internal Server Error");
+		return;
+	}
+
+	std::string header = std::string("HTTP/1.0 200 OK\r\n")
+		+ "Server: love-web\r\n"
+		+ "Date: " + httpDate() + "\r\n"
+		+ "Content-Type: " + contentType(canonical) + "\r\n"
+		+ "Content-Length: " + std::to_string(size) + "\r\n"
+		+ "Cache-Control: no-store\r\nConnection: close\r\n\r\n";
+	if (!sendAll(client, header.data(), header.size()))
+		return;
+
+	std::vector<char> buffer(64 * 1024);
+	while (input.read(buffer.data(), (std::streamsize) buffer.size()) || input.gcount() > 0)
+	{
+		if (!sendAll(client, buffer.data(), (size_t) input.gcount()))
+			return;
+	}
+}
+
+int runServer(const fs::path &root)
+{
+#if defined(_WIN32)
+	WSADATA data;
+	if (WSAStartup(MAKEWORD(2, 2), &data) != 0)
+		throw std::runtime_error("cannot initialize Winsock");
+#endif
+#ifndef _WIN32
+	std::signal(SIGPIPE, SIG_IGN);
+#endif
+
+	socket_t listener = socket(AF_INET, SOCK_STREAM, 0);
+	if (listener == INVALID_SOCKET_VALUE)
+		throw std::runtime_error("cannot create HTTP socket");
+
+	int yes = 1;
+	setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, (const char *) &yes, sizeof(yes));
+
+	sockaddr_in address{};
+	address.sin_family = AF_INET;
+	address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+	address.sin_port = 0;
+	if (bind(listener, (sockaddr *) &address, sizeof(address)) != 0)
+	{
+		closeSocket(listener);
+		throw std::runtime_error("cannot bind HTTP socket");
+	}
+	if (listen(listener, 16) != 0)
+	{
+		closeSocket(listener);
+		throw std::runtime_error("cannot listen on HTTP socket");
+	}
+
+	socklen_type addressLength = sizeof(address);
+	if (getsockname(listener, (sockaddr *) &address, &addressLength) != 0)
+	{
+		closeSocket(listener);
+		throw std::runtime_error("cannot read HTTP port");
+	}
+
+	std::cout << "Serving: " << root.string() << '\n';
+	std::cout << "Open: http://127.0.0.1:" << ntohs(address.sin_port) << "/\n";
+	std::cout << "Press Ctrl-C to stop.\n" << std::flush;
+
+	while (true)
+	{
+		sockaddr_in peer{};
+		socklen_type peerLength = sizeof(peer);
+		socket_t client = accept(listener, (sockaddr *) &peer, &peerLength);
+		if (client == INVALID_SOCKET_VALUE)
+			continue;
+
+		// Browsers open speculative connections. Handle each socket separately so an
+		// idle preconnect cannot block the next request.
+		std::thread([client, root]() {
+			serveRequest(client, root);
+			closeSocket(client);
+		}).detach();
+	}
+}
+
 }
 
 int buildWebGame(int argc, char **argv)
@@ -151,7 +465,7 @@ int buildWebGame(int argc, char **argv)
     {
         if (argc < 3 || argc > 4)
         {
-            std::cerr << "usage: love --web-build <game directory or .love> [output directory]\n";
+            std::cerr << "usage: love --web-build <game directory, .lua file or .love> [output directory]\n";
             return 1;
         }
         fs::path game = fs::canonical(argv[2]);
@@ -164,8 +478,22 @@ int buildWebGame(int argc, char **argv)
         if (fs::is_directory(game) && output == game)
             throw std::runtime_error("output directory must differ from the game directory");
         fs::path archive = output / "game.data";
-        if (fs::is_directory(game)) makeArchive(game, output, archive);
-        else fs::copy_file(game, archive, fs::copy_options::overwrite_existing);
+        if (fs::is_directory(game))
+        {
+            makeArchive(game, output, archive);
+        }
+        else
+        {
+            std::string extension = game.extension().string();
+            for (char &c : extension)
+                c = (char) std::tolower((unsigned char) c);
+            if (extension == ".love")
+                fs::copy_file(game, archive, fs::copy_options::overwrite_existing);
+            else if (extension == ".lua")
+                makeArchive(game, output, archive);
+            else
+                throw std::runtime_error("game file must be .lua or .love");
+        }
         auto size = fs::file_size(archive);
         std::string id = std::to_string(std::chrono::system_clock::now().time_since_epoch().count());
         std::string metadata = "{\"files\":[{\"filename\":\"/game.love\",\"start\":0,\"end\":" + std::to_string(size)
@@ -189,4 +517,36 @@ int buildWebGame(int argc, char **argv)
         std::cerr << "Web build failed: " << e.what() << '\n';
         return 1;
     }
+}
+
+int serveWebGame(int argc, char **argv)
+{
+	try
+	{
+		if (argc > 3)
+		{
+			std::cerr << "usage: love --web [game directory, .lua file or .love]\n";
+			return 1;
+		}
+
+		fs::path game = argc >= 3 ? fs::absolute(argv[2]) : fs::current_path();
+		if (!fs::is_directory(game) && !fs::is_regular_file(game))
+			throw std::runtime_error("game must be a directory or .love file");
+
+		auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+		fs::path output = fs::temp_directory_path() / ("love-web-" + std::to_string(stamp));
+		std::string gameArg = game.string();
+		std::string outputArg = output.string();
+		char *buildArgv[5] = {argv[0], const_cast<char *>("--web-build"), gameArg.data(), outputArg.data(), nullptr};
+		int result = buildWebGame(4, buildArgv);
+		if (result != 0)
+			return result;
+
+		return runServer(output);
+	}
+	catch (const std::exception &e)
+	{
+		std::cerr << "Web server failed: " << e.what() << '\n';
+		return 1;
+	}
 }
