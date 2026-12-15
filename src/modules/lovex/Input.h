@@ -330,6 +330,8 @@ private:
 	double previousPointerScreenY = 0.0;
 	bool previousPointerDown = false;
 	bool pointerKnown = false;
+	bool suppressedMouse = false;
+	bool suppressedKeyboard = false;
 
 	Matrix4 pointerMatrix;
 };

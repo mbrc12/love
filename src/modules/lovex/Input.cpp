@@ -19,6 +19,7 @@
  **/
 
 #include "Input.h"
+#include "InputArbiter.h"
 
 // LOVE
 #include "common/Module.h"
@@ -1030,6 +1031,18 @@ void InputState::updatePointerEdges()
 
 void InputState::updatePointerSnapshot()
 {
+	if (suppressedMouse)
+	{
+		previousPointerScreenX = raw.mouseX;
+		previousPointerScreenY = raw.mouseY;
+		pointer.dx = 0.0;
+		pointer.dy = 0.0;
+		pointer.down = false;
+		pointer.pressed = false;
+		pointer.released = false;
+		return;
+	}
+
 	double sx = raw.mouseX;
 	double sy = raw.mouseY;
 	std::string source = "mouse";
@@ -1477,6 +1490,19 @@ void InputState::update(double dt)
 
 	refreshActiveContexts();
 
+	input_arbiter::Claims claims = input_arbiter::getClaims();
+	bool suppressMouse = claims.mouse;
+	bool suppressKeyboard = claims.keyboard;
+	bool mouseEntered = suppressMouse && !suppressedMouse;
+	bool keyboardEntered = suppressKeyboard && !suppressedKeyboard;
+	suppressedMouse = suppressMouse;
+	suppressedKeyboard = suppressKeyboard;
+
+	if (mouseEntered)
+		raw.clearPointer();
+	if (keyboardEntered)
+		raw.clearKeyboard();
+
 	pointer.pressed = false;
 	pointer.released = false;
 
@@ -1490,6 +1516,27 @@ void InputState::update(double dt)
 			action.releaseCount = 0;
 			action.repeatCount = 0;
 		}
+	}
+
+	if (mouseEntered || keyboardEntered)
+	{
+		for (Context *context : active)
+		{
+			for (ActionDef &action : context->actions)
+			{
+				if (!action.seeded)
+					continue;
+				action.bufferedPresses.clear();
+				action.phase = InteractionPhase::NONE;
+				action.progress = 0.0;
+				action.holdFired = false;
+				action.multiTapCount = 0;
+				action.nextRepeatTime = 0.0;
+				action.suppressEdgesOnce = true;
+			}
+		}
+		// Absorb the silent transition before processing this tick's remaining events.
+		evaluateActions();
 	}
 
 	previousPointerDown = pointerDown(raw);
@@ -1506,6 +1553,26 @@ void InputState::update(double dt)
 
 	for (const RawEvent &event : drainedEvents)
 	{
+		bool isKeyboardEvent = event.kind == RawEvent::KEY_DOWN || event.kind == RawEvent::KEY_UP;
+		if (isKeyboardEvent && suppressKeyboard)
+			continue;
+
+		bool isMouseEvent = event.kind == RawEvent::MOUSE_MOVE || event.kind == RawEvent::MOUSE_DOWN
+			|| event.kind == RawEvent::MOUSE_UP || event.kind == RawEvent::FINGER_DOWN
+			|| event.kind == RawEvent::FINGER_UP || event.kind == RawEvent::FINGER_MOVE;
+		if (isMouseEvent && suppressMouse)
+		{
+			// Track only the pointer baseline so the game does not see a delta jump
+			// when ImGui releases the mouse.
+			if (event.kind == RawEvent::MOUSE_MOVE || event.kind == RawEvent::MOUSE_DOWN
+				|| event.kind == RawEvent::MOUSE_UP)
+			{
+				raw.mouseX = event.x;
+				raw.mouseY = event.y;
+			}
+			continue;
+		}
+
 		for (size_t i = 0; i < unseeded.size();)
 		{
 			ActionDef &action = *unseeded[i];
@@ -1549,6 +1616,8 @@ void InputState::clear()
 	pointer = PointerState();
 	pointerKnown = false;
 	previousPointerDown = false;
+	suppressedMouse = false;
+	suppressedKeyboard = false;
 
 	uint64_t seq = sequence();
 	for (auto &entry : contexts)

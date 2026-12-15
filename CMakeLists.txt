@@ -847,8 +847,12 @@ add_library(love_lovex STATIC
 	src/modules/lovex/Json.cpp
 	src/modules/lovex/AabbWorld.cpp
 	src/modules/lovex/AabbWorld.h
+	src/modules/lovex/ImGui.cpp
+	src/modules/lovex/ImGui.h
 	src/modules/lovex/Input.cpp
 	src/modules/lovex/Input.h
+	src/modules/lovex/InputArbiter.cpp
+	src/modules/lovex/InputArbiter.h
 	src/modules/lovex/Random.cpp
 	src/modules/lovex/Random.h
 	src/modules/lovex/Tiled.cpp
@@ -862,6 +866,8 @@ add_library(love_lovex STATIC
 	src/modules/lovex/wrap_Aabb.h
 	src/modules/lovex/Util.cpp
 	src/modules/lovex/Util.h
+	src/modules/lovex/wrap_ImGui.cpp
+	src/modules/lovex/wrap_ImGui.h
 	src/modules/lovex/wrap_Input.cpp
 	src/modules/lovex/wrap_Input.h
 	src/modules/lovex/wrap_Math.cpp
@@ -872,6 +878,10 @@ add_library(love_lovex STATIC
 	src/modules/lovex/wrap_Tiled.h
 	src/modules/lovex/wrap_Viewport.cpp
 	src/modules/lovex/wrap_Viewport.h
+	src/libraries/imgui/imgui.cpp
+	src/libraries/imgui/imgui_draw.cpp
+	src/libraries/imgui/imgui_tables.cpp
+	src/libraries/imgui/imgui_widgets.cpp
 )
 target_link_libraries(love_lovex PUBLIC
 	lovedep::Lua
