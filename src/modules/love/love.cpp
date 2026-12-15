@@ -164,6 +164,7 @@ extern "C"
 	extern int luaopen_lovex_tiled(lua_State*);
 	extern int luaopen_lovex_math(lua_State*);
 	extern int luaopen_lovex_aabb(lua_State*);
+	extern int luaopen_lovex_input(lua_State*);
 	extern int luaopen_love_nogame(lua_State*);
 	extern int luaopen_love_arg(lua_State*);
 	extern int luaopen_love_callbacks(lua_State*);
@@ -540,11 +541,14 @@ int luaopen_love(lua_State *L)
 	love::luax_preload(L, luaopen_lovex_math, "lovex.math");
 	love::luax_preload(L, luaopen_lovex_aabb, "lovex.aabb");
 	love::luax_preload(L, luaopen_lovex_tiled, "lovex.tiled");
+	love::luax_preload(L, luaopen_lovex_input, "lovex.input");
 	love::luax_require(L, "lovex.math");
 	lua_pop(L, 1);
 	love::luax_require(L, "lovex.aabb");
 	lua_pop(L, 1);
 	love::luax_require(L, "lovex.tiled");
+	lua_pop(L, 1);
+	love::luax_require(L, "lovex.input");
 	lua_pop(L, 1);
 
 	// Set version information.

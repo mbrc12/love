@@ -843,6 +843,8 @@ add_library(love_lovex STATIC
 	src/modules/lovex/Aabb.h
 	src/modules/lovex/AabbWorld.cpp
 	src/modules/lovex/AabbWorld.h
+	src/modules/lovex/Input.cpp
+	src/modules/lovex/Input.h
 	src/modules/lovex/Tiled.cpp
 	src/modules/lovex/Tiled.h
 	src/modules/lovex/TiledImageLoader.cpp
@@ -850,6 +852,8 @@ add_library(love_lovex STATIC
 	src/modules/lovex/Vec.h
 	src/modules/lovex/wrap_Aabb.cpp
 	src/modules/lovex/wrap_Aabb.h
+	src/modules/lovex/wrap_Input.cpp
+	src/modules/lovex/wrap_Input.h
 	src/modules/lovex/wrap_Math.cpp
 	src/modules/lovex/wrap_Math.h
 	src/modules/lovex/wrap_Tiled.cpp
@@ -857,6 +861,7 @@ add_library(love_lovex STATIC
 )
 target_link_libraries(love_lovex PUBLIC
 	lovedep::Lua
+	lovedep::SDL
 )
 # RapidJSON is header-only; it lives under src/libraries, which is already on the include path.
 

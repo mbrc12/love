@@ -223,6 +223,12 @@ function love.errorhandler(msg)
 
 	error_printer(msg, 2)
 
+	-- --quit-on-error keeps errors in the terminal only: no window loop and
+	-- no waiting for the user to close an error screen.
+	if love.arg and love.arg.options["quit-on-error"] and love.arg.options["quit-on-error"].set then
+		return nil
+	end
+
 	if not love.window then
 		return
 	end

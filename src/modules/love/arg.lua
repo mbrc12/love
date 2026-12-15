@@ -107,6 +107,7 @@ love.arg.options = {
 	game = { a = 1 },
 	renderers = { a = 1 },
 	excluderenderers = { a = 1 },
+	["quit-on-error"] = { a = 0 },
 }
 
 love.arg.optionIndices = {}

@@ -164,6 +164,7 @@ usage:
     love path/to/gamedir            runs the game from the given directory which contains a main.lua file
     love path/to/packagedgame.love  runs the packaged game from the provided .love file
     love path/to/file.lua           runs the game from the given .lua file
+    love --quit-on-error ...        reports errors in the terminal and exits immediately
 ]]);
 		local nogame = require("love.nogame")
 		nogame()
