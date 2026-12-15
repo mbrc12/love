@@ -784,6 +784,41 @@ int w_Body_destroy(lua_State *L)
 	return 0;
 }
 
+int w_Body_query(lua_State *L)
+{
+	Body *body = checkLiveBody(L, 1);
+	const Vec2 *delta = checkVec2(L, 2);
+
+	bool useMask = !lua_isnoneornil(L, 3);
+	uint32_t mask = useMask ? readMask(L, 3) : body->getMask();
+
+	World *world = body->getWorld();
+	if (world == nullptr)
+		return luaL_error(L, "Body is not attached to a World");
+
+	std::vector<World::SweepHit> hits;
+	world->queryBody(body, delta->x, delta->y, useMask, mask, hits);
+
+	lua_createtable(L, (int) hits.size(), 0);
+	for (size_t i = 0; i < hits.size(); i++)
+	{
+		const World::SweepHit &hit = hits[i];
+		lua_createtable(L, 0, 5);
+		luax_pushtype(L, hit.body);
+		lua_setfield(L, -2, "body");
+		pushVec2(L, Vec2(hit.nx, hit.ny));
+		lua_setfield(L, -2, "normal");
+		lua_pushnumber(L, hit.time);
+		lua_setfield(L, -2, "time");
+		pushVec2(L, Vec2(hit.x, hit.y));
+		lua_setfield(L, -2, "position");
+		lua_pushboolean(L, hit.intersect);
+		lua_setfield(L, -2, "intersect");
+		lua_rawseti(L, -2, (int) i + 1);
+	}
+	return 1;
+}
+
 int w_Body_isDestroyed(lua_State *L)
 {
 	lua_pushboolean(L, luax_checktype<Body>(L, 1)->isDestroyed());
@@ -828,6 +863,7 @@ const luaL_Reg bodyFunctions[] = {
 	{"getSize", w_Body_getSize},
 	{"setPosition", w_Body_setPosition},
 	{"setBox", w_Body_setBox},
+	{"query", w_Body_query},
 	{"destroy", w_Body_destroy},
 	{"isDestroyed", w_Body_isDestroyed},
 	{0, 0}

@@ -838,6 +838,64 @@ World::MoveResult World::move(Body *body, double dx, double dy)
 	return result;
 }
 
+void World::queryBody(Body *body, double dx, double dy, bool useMask, uint32_t mask,
+	std::vector<SweepHit> &out)
+{
+	out.clear();
+	if (body->isDestroyed() || !body->attached || !body->enabled)
+		return;
+
+	uint32_t movingMask = useMask ? mask : body->mask;
+
+	beginQuery();
+	scratch.clear();
+	if (broadphase == Broadphase::Grid)
+		gather(sweptBounds(body->box, dx, dy), scratch);
+	else
+		bvhGatherSwept(body->box, dx, dy, scratch);
+
+	for (Body *other : scratch)
+	{
+		if (other == body || other->destroyed || !other->enabled)
+			continue;
+		if ((movingMask & other->layer) == 0)
+			continue;
+
+		double t, nx, ny;
+		if (!aabbSweep(body->box, other->box, dx, dy, t, nx, ny))
+			continue;
+
+		bool intersect = t == 0.0 && nx == 0.0 && ny == 0.0;
+		double px = body->box.x;
+		double py = body->box.y;
+		if (!intersect)
+		{
+			if (nx < 0.0)
+				px = other->box.x - body->box.w;
+			else if (nx > 0.0)
+				px = other->box.x + other->box.w;
+			else
+				px = body->box.x + dx * t;
+
+			if (ny < 0.0)
+				py = other->box.y - body->box.h;
+			else if (ny > 0.0)
+				py = other->box.y + other->box.h;
+			else
+				py = body->box.y + dy * t;
+		}
+
+		out.push_back({other, t, nx, ny, px, py, intersect});
+	}
+
+	std::sort(out.begin(), out.end(), [](const SweepHit &a, const SweepHit &b)
+	{
+		if (a.time != b.time)
+			return a.time < b.time;
+		return a.body->serial < b.body->serial;
+	});
+}
+
 void World::query(const Aabb &box, uint32_t mask, std::vector<Body *> &out)
 {
 	out.clear();
