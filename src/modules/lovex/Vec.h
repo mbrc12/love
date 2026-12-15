@@ -183,6 +183,33 @@ struct VecOps
 		return r;
 	}
 
+	Derived clampLength(double maxLength) const
+	{
+		const Derived &v = self();
+		double len = v.length();
+		if (maxLength < 0.0 || len <= maxLength || len == 0.0)
+			return v;
+		return v * (maxLength / len);
+	}
+
+	Derived project(const Derived &onto) const
+	{
+		const Derived &v = self();
+		double denom = onto.lengthSquared();
+		if (denom == 0.0)
+			return Derived();
+		return onto * (v.dot(onto) / denom);
+	}
+
+	Derived reflect(const Derived &normal) const
+	{
+		const Derived &v = self();
+		double denom = normal.lengthSquared();
+		if (denom == 0.0)
+			return v;
+		return v - normal * (2.0 * v.dot(normal) / denom);
+	}
+
 	bool equals(const Derived &o) const
 	{
 		const Derived &v = self();
@@ -216,6 +243,33 @@ struct Vec<2> : VecOps<Vec<2>, 2>
 	const double &operator[](size_t i) const { return i == 0 ? x : y; }
 
 	double cross(const Vec<2> &o) const { return x * o.y - y * o.x; }
+
+	double angle() const { return std::atan2(y, x); }
+
+	Vec<2> perp() const { return Vec<2>(-y, x); }
+
+	Vec<2> rotated(double radians) const
+	{
+		double c = std::cos(radians);
+		double s = std::sin(radians);
+		return Vec<2>(x * c - y * s, x * s + y * c);
+	}
+
+	Vec<2> &rotate(double radians)
+	{
+		double c = std::cos(radians);
+		double s = std::sin(radians);
+		double oldX = x;
+		double oldY = y;
+		x = oldX * c - oldY * s;
+		y = oldX * s + oldY * c;
+		return *this;
+	}
+
+	double angleTo(const Vec<2> &o) const
+	{
+		return std::atan2(cross(o), dot(o));
+	}
 };
 
 template <>

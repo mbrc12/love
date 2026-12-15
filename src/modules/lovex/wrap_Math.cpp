@@ -410,6 +410,310 @@ int vecType(lua_State *L)
 	return 1;
 }
 
+int vecClampLength(lua_State *L)
+{
+	const Vec2 *v2 = nullptr;
+	(void) v2;
+	if (isVec2(L, 1))
+	{
+		Vec2 v = *checkVec2(L, 1);
+		double maxLength = luaL_checknumber(L, 2);
+		if (maxLength < 0.0)
+			return luaL_error(L, "max length must be non-negative");
+		pushVec2(L, v.clampLength(maxLength));
+		return 1;
+	}
+	if (isVec<3>(L, 1))
+	{
+		Vec3 v = *checkVec3(L, 1);
+		double maxLength = luaL_checknumber(L, 2);
+		if (maxLength < 0.0)
+			return luaL_error(L, "max length must be non-negative");
+		pushVec3(L, v.clampLength(maxLength));
+		return 1;
+	}
+	if (isVec<4>(L, 1))
+	{
+		Vec4 v = *checkVec4(L, 1);
+		double maxLength = luaL_checknumber(L, 2);
+		if (maxLength < 0.0)
+			return luaL_error(L, "max length must be non-negative");
+		pushVec4(L, v.clampLength(maxLength));
+		return 1;
+	}
+	return luaL_error(L, "vec:clampLength expects a vector");
+}
+
+int vecProject(lua_State *L)
+{
+	if (isVec2(L, 1) && isVec2(L, 2))
+	{
+		pushVec2(L, checkVec2(L, 1)->project(*checkVec2(L, 2)));
+		return 1;
+	}
+	if (isVec<3>(L, 1) && isVec<3>(L, 2))
+	{
+		pushVec3(L, checkVec3(L, 1)->project(*checkVec3(L, 2)));
+		return 1;
+	}
+	if (isVec<4>(L, 1) && isVec<4>(L, 2))
+	{
+		pushVec4(L, checkVec4(L, 1)->project(*checkVec4(L, 2)));
+		return 1;
+	}
+	return luaL_error(L, "vec:project expects two vectors of the same width");
+}
+
+int vecReflect(lua_State *L)
+{
+	if (isVec2(L, 1) && isVec2(L, 2))
+	{
+		pushVec2(L, checkVec2(L, 1)->reflect(*checkVec2(L, 2)));
+		return 1;
+	}
+	if (isVec<3>(L, 1) && isVec<3>(L, 2))
+	{
+		pushVec3(L, checkVec3(L, 1)->reflect(*checkVec3(L, 2)));
+		return 1;
+	}
+	if (isVec<4>(L, 1) && isVec<4>(L, 2))
+	{
+		pushVec4(L, checkVec4(L, 1)->reflect(*checkVec4(L, 2)));
+		return 1;
+	}
+	return luaL_error(L, "vec:reflect expects two vectors of the same width");
+}
+
+int vec2Perp(lua_State *L)
+{
+	Vec2 v = *checkVec2(L, 1);
+	pushVec2(L, v.perp());
+	return 1;
+}
+
+int vec2Angle(lua_State *L)
+{
+	lua_pushnumber(L, checkVec2(L, 1)->angle());
+	return 1;
+}
+
+int vec2Rotated(lua_State *L)
+{
+	Vec2 v = *checkVec2(L, 1);
+	pushVec2(L, v.rotated(luaL_checknumber(L, 2)));
+	return 1;
+}
+
+int vec2Rotate(lua_State *L)
+{
+	Vec2 *v = checkVec2(L, 1);
+	v->rotate(luaL_checknumber(L, 2));
+	lua_pushvalue(L, 1);
+	return 1;
+}
+
+int vec2AngleTo(lua_State *L)
+{
+	lua_pushnumber(L, checkVec2(L, 1)->angleTo(*checkVec2(L, 2)));
+	return 1;
+}
+
+int mathClamp(lua_State *L)
+{
+	double value = luaL_checknumber(L, 1);
+	double min = luaL_checknumber(L, 2);
+	double max = luaL_checknumber(L, 3);
+	if (min > max)
+		lua_pushnumber(L, (min + max) * 0.5);
+	else
+		lua_pushnumber(L, std::max(min, std::min(value, max)));
+	return 1;
+}
+
+int mathLerp(lua_State *L)
+{
+	double a = luaL_checknumber(L, 1);
+	double b = luaL_checknumber(L, 2);
+	double t = luaL_checknumber(L, 3);
+	lua_pushnumber(L, a + (b - a) * t);
+	return 1;
+}
+
+int mathInverseLerp(lua_State *L)
+{
+	double a = luaL_checknumber(L, 1);
+	double b = luaL_checknumber(L, 2);
+	double value = luaL_checknumber(L, 3);
+	if (a == b)
+		lua_pushnil(L);
+	else
+		lua_pushnumber(L, (value - a) / (b - a));
+	return 1;
+}
+
+int mathSmoothstep(lua_State *L)
+{
+	double a = luaL_checknumber(L, 1);
+	double b = luaL_checknumber(L, 2);
+	double value = luaL_checknumber(L, 3);
+	double t;
+	if (a == b)
+		t = value < a ? 0.0 : 1.0;
+	else
+		t = std::max(0.0, std::min(1.0, (value - a) / (b - a)));
+	lua_pushnumber(L, t * t * (3.0 - 2.0 * t));
+	return 1;
+}
+
+int mathRemap(lua_State *L)
+{
+	double v = luaL_checknumber(L, 1);
+	double inMin = luaL_checknumber(L, 2);
+	double inMax = luaL_checknumber(L, 3);
+	double outMin = luaL_checknumber(L, 4);
+	double outMax = luaL_checknumber(L, 5);
+	if (inMin == inMax)
+		lua_pushnumber(L, outMin);
+	else
+		lua_pushnumber(L, outMin + (v - inMin) / (inMax - inMin) * (outMax - outMin));
+	return 1;
+}
+
+int mathSign(lua_State *L)
+{
+	double v = luaL_checknumber(L, 1);
+	lua_pushinteger(L, v > 0.0 ? 1 : (v < 0.0 ? -1 : 0));
+	return 1;
+}
+
+int mathRound(lua_State *L)
+{
+	double value = luaL_checknumber(L, 1);
+	int places = (int) luaL_optinteger(L, 2, 0);
+	double mult = std::pow(10.0, (double) places);
+	lua_pushnumber(L, std::floor(value * mult + 0.5) / mult);
+	return 1;
+}
+
+int mathWrap(lua_State *L)
+{
+	double value = luaL_checknumber(L, 1);
+	double min = luaL_checknumber(L, 2);
+	double max = luaL_checknumber(L, 3);
+	if (max < min)
+		return luaL_error(L, "max must be greater than or equal to min");
+	if (max == min)
+	{
+		lua_pushnumber(L, min);
+		return 1;
+	}
+	double range = max - min;
+	double result = std::fmod(value - min, range);
+	if (result < 0.0)
+		result += range;
+	lua_pushnumber(L, result + min);
+	return 1;
+}
+
+int mathPingpong(lua_State *L)
+{
+	double value = luaL_checknumber(L, 1);
+	double length = luaL_checknumber(L, 2);
+	if (length <= 0.0)
+	{
+		lua_pushnumber(L, 0.0);
+		return 1;
+	}
+	double t = std::fmod(value, length * 2.0);
+	if (t < 0.0)
+		t += length * 2.0;
+	if (t > length)
+		t = length * 2.0 - t;
+	lua_pushnumber(L, t);
+	return 1;
+}
+
+int mathApproach(lua_State *L)
+{
+	double current = luaL_checknumber(L, 1);
+	double target = luaL_checknumber(L, 2);
+	double step = luaL_checknumber(L, 3);
+	if (step < 0.0)
+		return luaL_error(L, "step must be non-negative");
+	if (current < target)
+		lua_pushnumber(L, std::min(current + step, target));
+	else
+		lua_pushnumber(L, std::max(current - step, target));
+	return 1;
+}
+
+int mathApproximately(lua_State *L)
+{
+	double a = luaL_checknumber(L, 1);
+	double b = luaL_checknumber(L, 2);
+	double epsilon = luaL_optnumber(L, 3, 1e-6);
+	lua_pushboolean(L, std::fabs(a - b) <= std::fabs(epsilon));
+	return 1;
+}
+
+int mathNormalizeAngle(lua_State *L)
+{
+	double value = luaL_checknumber(L, 1);
+	double pi = 3.14159265358979323846;
+	double result = std::fmod(value + pi, pi * 2.0);
+	if (result < 0.0)
+		result += pi * 2.0;
+	result -= pi;
+	lua_pushnumber(L, result);
+	return 1;
+}
+
+int mathAngleDelta(lua_State *L)
+{
+	double from = luaL_checknumber(L, 1);
+	double to = luaL_checknumber(L, 2);
+	double pi = 3.14159265358979323846;
+	double result = std::fmod(to - from + pi, pi * 2.0);
+	if (result < 0.0)
+		result += pi * 2.0;
+	lua_pushnumber(L, result - pi);
+	return 1;
+}
+
+int mathLerpAngle(lua_State *L)
+{
+	double a = luaL_checknumber(L, 1);
+	double b = luaL_checknumber(L, 2);
+	double t = luaL_checknumber(L, 3);
+	double pi = 3.14159265358979323846;
+	double delta = std::fmod(b - a + pi, pi * 2.0);
+	if (delta < 0.0)
+		delta += pi * 2.0;
+	delta -= pi;
+	lua_pushnumber(L, a + delta * t);
+	return 1;
+}
+
+int mathDistance(lua_State *L)
+{
+	double x1 = luaL_checknumber(L, 1);
+	double y1 = luaL_checknumber(L, 2);
+	double x2 = luaL_checknumber(L, 3);
+	double y2 = luaL_checknumber(L, 4);
+	double dx = x2 - x1;
+	double dy = y2 - y1;
+	lua_pushnumber(L, std::sqrt(dx * dx + dy * dy));
+	return 1;
+}
+
+int mathVec2FromAngle(lua_State *L)
+{
+	double angle = luaL_checknumber(L, 1);
+	double radius = luaL_optnumber(L, 2, 1.0);
+	pushVec2(L, Vec2(std::cos(angle) * radius, std::sin(angle) * radius));
+	return 1;
+}
+
 int mathPolarVec2(lua_State *L)
 {
 	double angle = luaL_checknumber(L, 1);
@@ -451,6 +755,14 @@ const luaL_Reg *methodsFor<2>()
 		{"lerp", vecLerp<2>},
 		{"unpack", vecUnpack<2>},
 		{"cross", vec2Cross},
+		{"perp", vec2Perp},
+		{"angle", vec2Angle},
+		{"rotated", vec2Rotated},
+		{"rotate", vec2Rotate},
+		{"angleTo", vec2AngleTo},
+		{"clampLength", vecClampLength},
+		{"project", vecProject},
+		{"reflect", vecReflect},
 		{"set", vecSet<2>},
 		{"add", vecSelfAdd<2>},
 		{"sub", vecSelfSub<2>},
@@ -477,6 +789,9 @@ const luaL_Reg *methodsFor<3>()
 		{"lerp", vecLerp<3>},
 		{"unpack", vecUnpack<3>},
 		{"cross", vec3Cross},
+		{"clampLength", vecClampLength},
+		{"project", vecProject},
+		{"reflect", vecReflect},
 		{"set", vecSet<3>},
 		{"add", vecSelfAdd<3>},
 		{"sub", vecSelfSub<3>},
@@ -502,6 +817,9 @@ const luaL_Reg *methodsFor<4>()
 		{"normalized", vecNormalized<4>},
 		{"lerp", vecLerp<4>},
 		{"unpack", vecUnpack<4>},
+		{"clampLength", vecClampLength},
+		{"project", vecProject},
+		{"reflect", vecReflect},
 		{"set", vecSet<4>},
 		{"add", vecSelfAdd<4>},
 		{"sub", vecSelfSub<4>},
@@ -584,8 +902,28 @@ extern "C" int luaopen_lovex_math(lua_State *L)
 	registerVec<3>(L, moduleIndex);
 	registerVec<4>(L, moduleIndex);
 
+	lua_getfield(L, moduleIndex, "Vec2");
+	lua_pushcfunction(L, mathVec2FromAngle);
+	lua_setfield(L, -2, "fromAngle");
+	lua_pop(L, 1);
+
 	static const luaL_Reg mathFunctions[] = {
 		{"polarVec2", mathPolarVec2},
+		{"clamp", mathClamp},
+		{"lerp", mathLerp},
+		{"inverseLerp", mathInverseLerp},
+		{"smoothstep", mathSmoothstep},
+		{"remap", mathRemap},
+		{"sign", mathSign},
+		{"round", mathRound},
+		{"wrap", mathWrap},
+		{"pingpong", mathPingpong},
+		{"approach", mathApproach},
+		{"approximately", mathApproximately},
+		{"normalizeAngle", mathNormalizeAngle},
+		{"angleDelta", mathAngleDelta},
+		{"lerpAngle", mathLerpAngle},
+		{"distance", mathDistance},
 		{0, 0}
 	};
 	luaL_setfuncs(L, mathFunctions, 0);

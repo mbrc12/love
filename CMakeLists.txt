@@ -845,6 +845,8 @@ add_library(love_lovex STATIC
 	src/modules/lovex/AabbWorld.h
 	src/modules/lovex/Input.cpp
 	src/modules/lovex/Input.h
+	src/modules/lovex/Random.cpp
+	src/modules/lovex/Random.h
 	src/modules/lovex/Tiled.cpp
 	src/modules/lovex/Tiled.h
 	src/modules/lovex/TiledImageLoader.cpp
@@ -852,10 +854,14 @@ add_library(love_lovex STATIC
 	src/modules/lovex/Vec.h
 	src/modules/lovex/wrap_Aabb.cpp
 	src/modules/lovex/wrap_Aabb.h
+	src/modules/lovex/Util.cpp
+	src/modules/lovex/Util.h
 	src/modules/lovex/wrap_Input.cpp
 	src/modules/lovex/wrap_Input.h
 	src/modules/lovex/wrap_Math.cpp
 	src/modules/lovex/wrap_Math.h
+	src/modules/lovex/wrap_Random.cpp
+	src/modules/lovex/wrap_Random.h
 	src/modules/lovex/wrap_Tiled.cpp
 	src/modules/lovex/wrap_Tiled.h
 )
