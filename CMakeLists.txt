@@ -847,6 +847,8 @@ add_library(love_lovex STATIC
 	src/modules/lovex/Json.cpp
 	src/modules/lovex/AabbWorld.cpp
 	src/modules/lovex/AabbWorld.h
+	src/modules/lovex/Draw.cpp
+	src/modules/lovex/Draw.h
 	src/modules/lovex/ImGui.cpp
 	src/modules/lovex/ImGui.h
 	src/modules/lovex/Input.cpp
@@ -855,6 +857,12 @@ add_library(love_lovex STATIC
 	src/modules/lovex/InputArbiter.h
 	src/modules/lovex/Random.cpp
 	src/modules/lovex/Random.h
+	src/modules/lovex/Screen.cpp
+	src/modules/lovex/Screen.h
+	src/modules/lovex/StateMachine.cpp
+	src/modules/lovex/StateMachine.h
+	src/modules/lovex/Tween.cpp
+	src/modules/lovex/Tween.h
 	src/modules/lovex/Tiled.cpp
 	src/modules/lovex/Tiled.h
 	src/modules/lovex/TiledImageLoader.cpp

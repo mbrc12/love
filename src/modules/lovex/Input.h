@@ -23,6 +23,8 @@
 #include "Vec.h"
 #include "common/Matrix.h"
 
+struct lua_State;
+
 // SDL
 #include <SDL3/SDL.h>
 
@@ -58,6 +60,10 @@ enum class InteractionPhase
 };
 
 const char *getInteractionPhaseName(InteractionPhase phase);
+
+// Native hook used by lovex.screen.Manager to keep lovex.input's pointer transform in sync.
+void setPointerTransformFromManager(lua_State *L, const Matrix4 &matrix);
+void clearPointerTransformFromManager(lua_State *L);
 
 struct ActionOptions
 {

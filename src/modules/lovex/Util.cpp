@@ -19,6 +19,7 @@
  **/
 
 #include "Util.h"
+#include "StateMachine.h"
 #include "wrap_Math.h"
 
 // LOVE
@@ -446,6 +447,7 @@ extern "C" int luaopen_lovex_util(lua_State *L)
 	lua_newtable(L);
 	int moduleIndex = lua_gettop(L);
 	luaL_setfuncs(L, functions, 0);
+	openStateMachine(L, moduleIndex);
 	lua_pushvalue(L, moduleIndex);
 	lua_setfield(L, lovexIndex, "util");
 	lua_remove(L, lovexIndex);

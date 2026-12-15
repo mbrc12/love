@@ -72,14 +72,22 @@ int stateGc(lua_State *L)
 	return 0;
 }
 
-InputState *getState(lua_State *L)
+InputState *findState(lua_State *L)
 {
 	lua_rawgetp(L, LUA_REGISTRYINDEX, &STATE_MARKER);
 	StateHolder *holder = static_cast<StateHolder *>(lua_touserdata(L, -1));
 	lua_pop(L, 1);
 	if (holder == nullptr || holder->state == nullptr)
-		luaL_error(L, "lovex.input is not initialized");
+		return nullptr;
 	return holder->state;
+}
+
+InputState *getState(lua_State *L)
+{
+	InputState *state = findState(L);
+	if (state == nullptr)
+		luaL_error(L, "lovex.input is not initialized");
+	return state;
 }
 
 std::string_view actionName(lua_State *L, int idx)
@@ -1067,6 +1075,20 @@ void installContextMetatable(lua_State *L)
 }
 
 } // namespace
+
+void setPointerTransformFromManager(lua_State *L, const Matrix4 &matrix)
+{
+	InputState *state = findState(L);
+	if (state != nullptr)
+		state->setPointerTransform(matrix);
+}
+
+void clearPointerTransformFromManager(lua_State *L)
+{
+	InputState *state = findState(L);
+	if (state != nullptr)
+		state->clearPointerTransform();
+}
 
 extern "C" int luaopen_lovex_input(lua_State *L)
 {
