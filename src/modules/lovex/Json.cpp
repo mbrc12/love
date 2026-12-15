@@ -320,6 +320,9 @@ struct DecodeFrameScope
 // stack is much smaller than the desktop stack.
 void pushDecodedDocument(lua_State *L, const rapidjson::Value &root)
 {
+	if (!lua_checkstack(L, 16))
+		throw love::Exception("Lua stack is too full to decode JSON");
+
 	if (!root.IsArray() && !root.IsObject())
 	{
 		pushDecodedScalar(L, root);
@@ -337,6 +340,10 @@ void pushDecodedDocument(lua_State *L, const rapidjson::Value &root)
 
 	while (!frames.empty())
 	{
+		// Check as depth grows instead of reserving the maximum stack up front.
+		if (!lua_checkstack(L, 8))
+			throw love::Exception("Lua stack is too full to decode JSON");
+
 		DecodeFrame &frame = frames.back();
 		bool isArray = frame.node->IsArray();
 		rapidjson::SizeType count = isArray ? frame.node->Size() : frame.node->MemberCount();
@@ -441,9 +448,6 @@ void decodeData(lua_State *L, const char *data, size_t size)
 			static_cast<unsigned long long>(column));
 	}
 
-	if (!lua_checkstack(L, MAX_NESTING * 3 + 64))
-		throw love::Exception("Lua stack is too full to decode JSON");
-
 	pushDecodedDocument(L, document);
 }
 
@@ -525,6 +529,10 @@ void encodeTable(lua_State *L, int index, Writer &writer, EncodeState &state, in
 	const void *pointer = lua_topointer(L, table);
 	if (std::find(state.activeTables.begin(), state.activeTables.end(), pointer) != state.activeTables.end())
 		throw love::Exception("cannot encode a cyclic table as JSON");
+
+	// Each nested table owns one Lua stack slot while its children are encoded.
+	if (!lua_checkstack(L, 8))
+		throw love::Exception("Lua stack is too full to encode JSON");
 
 	state.activeTables.push_back(pointer);
 
@@ -731,7 +739,7 @@ void encodeIntoBuffer(lua_State *L, int valueIndex, int optionsIndex, rapidjson:
 {
 	valueIndex = lua_absindex(L, valueIndex);
 	buffer.Clear();
-	if (!lua_checkstack(L, MAX_NESTING * 4 + 64))
+	if (!lua_checkstack(L, 16))
 		throw love::Exception("Lua stack is too full to encode JSON");
 	EncodeOptions options = readEncodeOptions(L, optionsIndex);
 	EncodeState state;
@@ -755,9 +763,9 @@ int w_encode(lua_State *L)
 	if (lua_gettop(L) == 0)
 		lua_pushnil(L);
 
-	rapidjson::StringBuffer buffer;
 	int result = 0;
 	luax_catchexcept(L, [&]() {
+		rapidjson::StringBuffer buffer;
 		encodeIntoBuffer(L, 1, 2, buffer);
 		lua_pushlstring(L, buffer.GetString(), buffer.GetSize());
 		result = 1;
@@ -802,13 +810,13 @@ int w_write(lua_State *L)
 {
 	const char *filename = luaL_checkstring(L, 1);
 
-	rapidjson::StringBuffer buffer;
 	int result = 0;
 	luax_catchexcept(L, [&]() {
 		auto filesystem = Module::getInstance<filesystem::Filesystem>(Module::M_FILESYSTEM);
 		if (filesystem == nullptr)
 			throw love::Exception("lovex.json.write requires the love.filesystem module");
 
+		rapidjson::StringBuffer buffer;
 		encodeIntoBuffer(L, 2, 3, buffer);
 		filesystem->write(filename, buffer.GetString(), static_cast<int64_t>(buffer.GetSize()));
 		lua_pushboolean(L, 1);
