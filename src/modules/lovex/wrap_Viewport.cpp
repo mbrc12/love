@@ -153,6 +153,20 @@ int w_Viewport_getCameraMode(lua_State *L)
 	return 1;
 }
 
+int w_Viewport_push(lua_State *L)
+{
+	Viewport *viewport = checkViewport(L, 1);
+	luax_catchexcept(L, [&]() { pushActiveViewport(L, viewport); });
+	return 0;
+}
+
+int w_Viewport_pop(lua_State *L)
+{
+	Viewport *viewport = checkViewport(L, 1);
+	luax_catchexcept(L, [&]() { popActiveViewport(L, viewport); });
+	return 0;
+}
+
 int cameraIndex(lua_State *L)
 {
 	Camera *camera = checkCamera(L, 1);
@@ -354,6 +368,8 @@ const luaL_Reg viewportFunctions[] = {
 	{"getCanvas", w_Viewport_getCanvas},
 	{"getCamera", w_Viewport_getCamera},
 	{"getCameraMode", w_Viewport_getCameraMode},
+	{"push", w_Viewport_push},
+	{"pop", w_Viewport_pop},
 	{0, 0}
 };
 
@@ -387,6 +403,8 @@ extern "C" int luaopen_lovex_viewport(lua_State *L)
 {
 	luax_register_type(L, &Viewport::type, viewportFunctions, nullptr);
 	luax_register_type(L, &Camera::type, cameraFunctions, nullptr);
+
+	initViewportState(L);
 
 	// Camera exposes x, y, zoom and rotation as writable fields.
 	luax_gettypemetatable(L, Camera::type);

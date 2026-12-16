@@ -19,9 +19,6 @@
  **/
 
 #include "Screen.h"
-#include "Draw.h"
-#include "Input.h"
-#include "Viewport.h"
 
 // LOVE
 #include "common/Exception.h"
@@ -52,7 +49,7 @@ namespace lovex
 namespace
 {
 
-constexpr const char *MANAGER_MT = "lovex.screen.Manager";
+constexpr const char *MANAGER_MT = "lovex.render.ScreenManager";
 constexpr uint32_t MANAGER_MAGIC = 0x53435200u;
 
 const char *const SCREEN_HOOKS[] = {"enter", "exit", "suspend", "resume", "update", "draw"};
@@ -98,8 +95,6 @@ struct ManagerImpl
 	std::unique_ptr<Reference> fitFn;
 	std::unique_ptr<Reference> presentFn;
 
-	std::shared_ptr<Draw> draw;
-
 	std::vector<std::unique_ptr<Reference>> screens; // bottom to top
 	std::vector<std::unique_ptr<Reference>> fromScreens;
 	std::vector<DeferredHook> deferred;
@@ -141,10 +136,10 @@ ManagerImpl *checkManager(lua_State *L, int idx)
 {
 	void *memory = lua_touserdata(L, idx);
 	if (memory == nullptr || lua_rawlen(L, idx) != sizeof(ManagerUser))
-		throw love::Exception("bad argument #%d (lovex.screen.Manager expected)", idx);
+		throw love::Exception("bad argument #%d (lovex.render.ScreenManager expected)", idx);
 	ManagerUser *user = static_cast<ManagerUser *>(memory);
 	if (user->magic != MANAGER_MAGIC || user->impl == nullptr)
-		throw love::Exception("invalid lovex.screen.Manager");
+		throw love::Exception("invalid lovex.render.ScreenManager");
 	return user->impl;
 }
 
@@ -153,10 +148,10 @@ ManagerImpl *checkManagerUpvalue(lua_State *L)
 	int idx = lua_upvalueindex(1);
 	void *memory = lua_touserdata(L, idx);
 	if (memory == nullptr || lua_rawlen(L, idx) != sizeof(ManagerUser))
-		throw love::Exception("invalid lovex.screen.Manager in transition context");
+		throw love::Exception("invalid lovex.render.ScreenManager in transition context");
 	ManagerUser *user = static_cast<ManagerUser *>(memory);
 	if (user->magic != MANAGER_MAGIC || user->impl == nullptr)
-		throw love::Exception("invalid lovex.screen.Manager in transition context");
+		throw love::Exception("invalid lovex.render.ScreenManager in transition context");
 	return user->impl;
 }
 
@@ -187,7 +182,7 @@ graphics::Texture *createCanvasTexture(const CanvasConfig &config)
 {
 	auto gfx = Module::getInstance<graphics::Graphics>(Module::M_GRAPHICS);
 	if (gfx == nullptr)
-		throw love::Exception("love.graphics must be created before a lovex.screen.Manager");
+		throw love::Exception("love.graphics must be created before a lovex.render.ScreenManager");
 
 	graphics::Texture::Settings settings;
 	settings.width = config.width;
@@ -199,7 +194,7 @@ graphics::Texture *createCanvasTexture(const CanvasConfig &config)
 
 	graphics::Texture *texture = gfx->newTexture(settings);
 	if (texture == nullptr)
-		throw love::Exception("Could not create canvas for lovex.screen.Manager");
+		throw love::Exception("Could not create canvas for a lovex.render.ScreenManager");
 	texture->setSamplerState(config.sampler);
 	return texture; // refcount 1 ownership passes to caller's StrongRef(..., NORETAIN)
 }
@@ -273,7 +268,7 @@ void readColor(lua_State *L, int idx, float out[4])
 CanvasConfig parseCanvasConfig(lua_State *L, int idx)
 {
 	if (!lua_istable(L, idx))
-		throw love::Exception("lovex.screen.newManager canvas must be a table");
+		throw love::Exception("lovex.render.newScreenManager canvas must be a table");
 	idx = lua_absindex(L, idx);
 
 	static const char *allowed[] = {"width", "height", "format", "msaa", "filter", "wrap"};
@@ -428,28 +423,6 @@ void validateScreen(lua_State *L, int idx)
 		}
 		lua_pop(L, 1);
 	}
-}
-
-void validateScreenLayers(lua_State *L, ManagerImpl *impl, int screenIdx)
-{
-	screenIdx = lua_absindex(L, screenIdx);
-	lua_getfield(L, screenIdx, "layers");
-	if (!lua_istable(L, -1))
-	{
-		lua_pop(L, 1);
-		throw love::Exception("screen.layers must be a non-empty array");
-	}
-	int layersIdx = lua_gettop(L);
-	try
-	{
-		Draw::validateLayers(L, layersIdx, impl->canvasConfig.width, impl->canvasConfig.height);
-	}
-	catch (...)
-	{
-		lua_pop(L, 1);
-		throw;
-	}
-	lua_pop(L, 1);
 }
 
 bool callScreenHook(lua_State *L, Reference *screen, const char *hook)
@@ -751,58 +724,6 @@ void presentMain(lua_State *L, ManagerImpl *impl, int managerSelfIdx, Placement 
 	}
 }
 
-void updateInputPointer(lua_State *L, ManagerImpl *impl, const Placement &placement)
-{
-	if (impl->screens.empty())
-	{
-		clearPointerTransformFromManager(L);
-		return;
-	}
-
-	math::Transform fitInverse;
-	fitInverse.scale((float) (1.0 / placement.scale), (float) (1.0 / placement.scale));
-	fitInverse.translate((float) -placement.x, (float) -placement.y);
-	Matrix4 windowToCanvas = fitInverse.getMatrix();
-
-	Reference *screen = impl->screens.back().get();
-	int base = lua_gettop(L);
-	screen->push(L);
-	int screenIdx = base + 1;
-	lua_getfield(L, screenIdx, "layers");
-	if (!lua_istable(L, -1))
-	{
-		lua_settop(L, base);
-		throw love::Exception("screen.layers must be a non-empty array");
-	}
-	int layersIdx = lua_gettop(L);
-
-	StrongRef<Viewport> pointerViewport;
-	bool hasPointer = false;
-	Matrix4 placementMatrix;
-	Matrix4 placementInverse;
-	try
-	{
-		Draw::inspectPointerLayer(L, layersIdx, impl->canvasConfig.width, impl->canvasConfig.height,
-			pointerViewport, hasPointer, placementMatrix, placementInverse);
-	}
-	catch (...)
-	{
-		lua_settop(L, base);
-		throw;
-	}
-	lua_settop(L, base);
-
-	if (hasPointer && pointerViewport)
-	{
-		Matrix4 cameraInverse = pointerViewport->getCamera()->getInverseMatrix();
-		Matrix4 result = cameraInverse * placementInverse;
-		result *= windowToCanvas;
-		setPointerTransformFromManager(L, result);
-	}
-	else
-		setPointerTransformFromManager(L, windowToCanvas);
-}
-
 void clearRootWindow(lua_State *L, ManagerImpl *impl)
 {
 	auto gfx = Module::getInstance<graphics::Graphics>(Module::M_GRAPHICS);
@@ -911,7 +832,7 @@ void pushContext(lua_State *L, ManagerImpl *impl, int managerSelfIdx,
 	lua_setfield(L, context, "drawTo");
 }
 
-void callRenderScreenDraw(lua_State *L, ManagerImpl *impl, Reference *screen)
+void callScreenDraw(lua_State *L, Reference *screen, graphics::Texture *canvas)
 {
 	int base = lua_gettop(L);
 	screen->push(L);
@@ -928,7 +849,7 @@ void callRenderScreenDraw(lua_State *L, ManagerImpl *impl, Reference *screen)
 		throw love::Exception("screen.draw must be a function");
 	}
 	lua_pushvalue(L, screenIdx);
-	pushDraw(L, impl->draw);
+	luax_pushtype(L, canvas);
 	int status = lua_pcall(L, 2, 0, 0);
 	if (status != LUA_OK)
 	{
@@ -955,39 +876,20 @@ void renderScreenToCanvas(lua_State *L, ManagerImpl *impl, Reference *screen, gr
 		gfx->setShader();
 		gfx->setColor(Colorf(1.0f, 1.0f, 1.0f, 1.0f));
 		gfx->setBlendMode(graphics::BLEND_ALPHA, graphics::BLENDALPHA_MULTIPLY);
+		gfx->setDepthMode(graphics::COMPARE_ALWAYS, false);
+		gfx->setStencilMode();
+		gfx->setWireframe(false);
 		gfx->clear(graphics::OptionalColorD(ColorD(impl->clearColor[0], impl->clearColor[1], impl->clearColor[2], impl->clearColor[3])),
 			love::OptionalInt(), love::OptionalDouble());
+		gfx->replaceTransform(Matrix4());
 
-		screen->push(L);
-		int screenIdx = lua_gettop(L);
-		lua_getfield(L, screenIdx, "layers");
-		if (!lua_istable(L, -1))
-		{
-			lua_pop(L, 1);
-			throw love::Exception("screen.layers must be a non-empty array");
-		}
-		int layersIdx = lua_gettop(L);
-		try
-		{
-			impl->draw->begin(L, target, layersIdx);
-		}
-		catch (...)
-		{
-			lua_pop(L, 1);
-			throw;
-		}
-		lua_pop(L, 1); // layers
-
-		callRenderScreenDraw(L, impl, screen);
+		callScreenDraw(L, screen, target);
 		lua_settop(L, base);
-
-		impl->draw->finish(L);
 		gfx->pop();
 		pushed = false;
 	}
 	catch (...)
 	{
-		impl->draw->abort();
 		lua_settop(L, base);
 		if (pushed)
 			gfx->pop();
@@ -1321,7 +1223,6 @@ int w_push(lua_State *L)
 		if (impl->busy)
 			throw love::Exception("cannot change screens during a screen lifecycle hook");
 		validateScreen(L, 2);
-		validateScreenLayers(L, impl, 2);
 
 		bool hasTransition = false;
 		double duration = 0.0;
@@ -1382,7 +1283,6 @@ int w_replace(lua_State *L)
 		if (impl->busy)
 			throw love::Exception("cannot change screens during a screen lifecycle hook");
 		validateScreen(L, 2);
-		validateScreenLayers(L, impl, 2);
 
 		bool hasTransition = false;
 		double duration = 0.0;
@@ -1410,7 +1310,6 @@ int w_switch(lua_State *L)
 		if (impl->busy)
 			throw love::Exception("cannot change screens during a screen lifecycle hook");
 		validateScreen(L, 2);
-		validateScreenLayers(L, impl, 2);
 
 		bool hasTransition = false;
 		double duration = 0.0;
@@ -1550,18 +1449,11 @@ int w_update(lua_State *L)
 			if (impl->active && impl->elapsed >= impl->duration)
 				finishTransition(L, impl, false);
 
-			Placement placement;
-			computePlacement(L, impl, placement);
-			updateInputPointer(L, impl, placement);
 			return;
 		}
 
 		if (!impl->screens.empty())
 			callScreenUpdate(L, impl->screens.back().get(), dt);
-
-		Placement placement;
-		computePlacement(L, impl, placement);
-		updateInputPointer(L, impl, placement);
 	});
 	return 0;
 }
@@ -1620,22 +1512,47 @@ int w_draw(lua_State *L)
 			}
 
 			presentMain(L, impl, 1, placement);
-			updateInputPointer(L, impl, placement);
 			return;
 		}
 
 		if (impl->screens.empty())
 		{
 			clearRootWindow(L, impl);
-			clearPointerTransformFromManager(L);
 			return;
 		}
 
 		renderScreenToCanvas(L, impl, impl->screens.back().get(), impl->canvas.get());
 		presentMain(L, impl, 1, placement);
-		updateInputPointer(L, impl, placement);
 	});
 	return 0;
+}
+
+void computeManagerPointerTransform(lua_State *L, ManagerImpl *impl, Matrix4 &out)
+{
+	Placement placement;
+	computePlacement(L, impl, placement);
+	if (!(placement.scale > 0.0))
+		throw love::Exception("fit placement.scale must be positive");
+
+	math::Transform fitInverse;
+	fitInverse.scale((float) (1.0 / placement.scale), (float) (1.0 / placement.scale));
+	fitInverse.translate((float) -placement.x, (float) -placement.y);
+	out = fitInverse.getMatrix();
+}
+
+int w_getPointerTransform(lua_State *L)
+{
+	int resultCount = 0;
+	luax_catchexcept(L, [&]() {
+		ManagerImpl *impl = checkManager(L, 1);
+		Matrix4 matrix;
+		computeManagerPointerTransform(L, impl, matrix);
+		math::Transform *transform = new math::Transform(matrix);
+		luax_pushtype(L, transform);
+		transform->release();
+		resultCount = 1;
+	});
+	return resultCount;
 }
 
 const luaL_Reg methods[] = {
@@ -1650,6 +1567,7 @@ const luaL_Reg methods[] = {
 	{"isTransitioning", w_isTransitioning},
 	{"finishTransition", w_finishTransition},
 	{"getCanvas", w_getCanvas},
+	{"getPointerTransform", w_getPointerTransform},
 	{"update", w_update},
 	{"draw", w_draw},
 	{0, 0}
@@ -1660,7 +1578,7 @@ int w_newManager(lua_State *L)
 	int resultCount = 0;
 	luax_catchexcept(L, [&]() {
 		if (!lua_istable(L, 1))
-			throw love::Exception("lovex.screen.newManager settings must be a table");
+			throw love::Exception("lovex.render.newScreenManager settings must be a table");
 		int settingsIdx = lua_absindex(L, 1);
 
 		static const char *allowed[] = {"canvas", "clear", "fit", "present"};
@@ -1693,7 +1611,6 @@ int w_newManager(lua_State *L)
 		}
 
 		auto impl = std::make_unique<ManagerImpl>();
-		impl->draw = std::make_shared<Draw>();
 
 		lua_getfield(L, settingsIdx, "canvas");
 		try
@@ -1796,8 +1713,16 @@ int w_newManager(lua_State *L)
 
 } // namespace
 
-extern "C" int luaopen_lovex_screen(lua_State *L)
+bool getLovexRenderScreenManagerPointerTransform(lua_State *L, int idx, Matrix4 &out)
 {
+	ManagerImpl *impl = checkManager(L, idx);
+	computeManagerPointerTransform(L, impl, out);
+	return true;
+}
+
+void initLovexRenderScreenManager(lua_State *L, int renderIdx)
+{
+	renderIdx = lua_absindex(L, renderIdx);
 	if (luaL_newmetatable(L, MANAGER_MT))
 	{
 		lua_pushcfunction(L, managerGc);
@@ -1808,16 +1733,8 @@ extern "C" int luaopen_lovex_screen(lua_State *L)
 	}
 	lua_pop(L, 1);
 
-	luax_insistglobal(L, "lovex");
-	int lovexIndex = lua_gettop(L);
-	lua_newtable(L);
-	int moduleIndex = lua_gettop(L);
 	lua_pushcfunction(L, w_newManager);
-	lua_setfield(L, moduleIndex, "newManager");
-	lua_pushvalue(L, moduleIndex);
-	lua_setfield(L, lovexIndex, "screen");
-	lua_remove(L, lovexIndex);
-	return 1;
+	lua_setfield(L, renderIdx, "newScreenManager");
 }
 
 } // lovex

@@ -45,21 +45,17 @@ public:
 	Draw();
 	~Draw();
 
-	void begin(lua_State *L, graphics::Texture *composite, int layersIdx);
+	void begin(graphics::Texture *composite);
 	void add(lua_State *L, const char *layerName, double z, int fnIdx);
+
+	void setLayersTable(lua_State *L, int idx);
+	void pushLayers(lua_State *L) const;
+	void updateLayers(lua_State *L);
 	graphics::Texture *finish(lua_State *L);
 	void abort();
 
 	bool isActive() const;
-
-	bool hasPointerLayer() const;
-	Viewport *getPointerViewport() const;
-	const Matrix4 &getPointerPlacement() const;
-	const Matrix4 &getPointerPlacementInverse() const;
-
-	static void validateLayers(lua_State *L, int layersIdx, int targetWidth, int targetHeight);
-	static void inspectPointerLayer(lua_State *L, int layersIdx, int targetWidth, int targetHeight,
-		StrongRef<Viewport> &viewport, bool &hasPointer, Matrix4 &placement, Matrix4 &placementInverse);
+	bool getPointerTransform(Matrix4 &out) const;
 
 private:
 
@@ -69,7 +65,8 @@ private:
 
 void pushDraw(lua_State *L, const std::shared_ptr<Draw> &draw);
 
-extern "C" int luaopen_lovex_draw(lua_State *L);
+void initLovexRenderDraw(lua_State *L, int renderIdx);
+bool getLovexRenderDrawPointerTransform(lua_State *L, int idx, Matrix4 &out);
 
 } // lovex
 } // love

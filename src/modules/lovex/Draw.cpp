@@ -47,7 +47,7 @@ namespace lovex
 namespace
 {
 
-constexpr const char *DRAW_MT = "lovex.draw.Draw";
+constexpr const char *DRAW_MT = "lovex.render.Draw";
 constexpr uint32_t DRAW_MAGIC = 0x44524100u;
 
 struct LayerCommand
@@ -161,7 +161,7 @@ void readColor(lua_State *L, int idx, float out[4])
 void validateLayerKeys(lua_State *L, int layerIdx)
 {
 	layerIdx = lua_absindex(L, layerIdx);
-	static const char *allowed[] = {"name", "viewport", "clear", "composite", "transform", "pointer", "blend"};
+	static const char *allowed[] = {"name", "viewport", "clear", "composite", "placement", "pointer", "blend"};
 	lua_pushnil(L);
 	while (lua_next(L, layerIdx) != 0)
 	{
@@ -267,7 +267,7 @@ void parseBlend(lua_State *L, int layerIdx, graphics::BlendMode &mode, graphics:
 		throw love::Exception("layer.blend.mode requires premultiplied alpha");
 }
 
-void parseLayers(lua_State *L, int layersIdx, int targetWidth, int targetHeight, bool retainCallbacks, std::vector<Layer> &out)
+void parseLayers(lua_State *L, int layersIdx, bool retainCallbacks, std::vector<Layer> &out)
 {
 	if (!lua_istable(L, layersIdx))
 		throw love::Exception("layers must be an array");
@@ -325,13 +325,6 @@ void parseLayers(lua_State *L, int layersIdx, int targetWidth, int targetHeight,
 			lua_pop(L, 2);
 			throw love::Exception("layer '%s'.viewport must be a lovex.viewport.Viewport", layerName.c_str());
 		}
-		if (viewport->getWidth() != targetWidth || viewport->getHeight() != targetHeight)
-		{
-			int w = viewport->getWidth();
-			int h = viewport->getHeight();
-			lua_pop(L, 2);
-			throw love::Exception("layer '%s' viewport size %dx%d must match target %dx%d", layerName.c_str(), w, h, targetWidth, targetHeight);
-		}
 		layer.viewport.set(viewport);
 		lua_pop(L, 1);
 
@@ -370,20 +363,20 @@ void parseLayers(lua_State *L, int layersIdx, int targetWidth, int targetHeight,
 		lua_pop(L, 1);
 
 		layer.placement = Matrix4();
-		lua_getfield(L, layerIdx, "transform");
+		lua_getfield(L, layerIdx, "placement");
 		if (!lua_isnil(L, -1))
 		{
 			if (!luax_istype(L, -1, math::Transform::type))
 			{
 				lua_pop(L, 2);
-				throw love::Exception("layer '%s'.transform must be a love.math.Transform", layerName.c_str());
+				throw love::Exception("layer '%s'.placement must be a love.math.Transform", layerName.c_str());
 			}
 			math::Transform *transform = luax_totype<math::Transform>(L, -1);
 			layer.placement = transform->getMatrix();
 			if (!matrixFinite(layer.placement))
 			{
 				lua_pop(L, 2);
-				throw love::Exception("layer '%s'.transform must contain finite values", layerName.c_str());
+				throw love::Exception("layer '%s'.placement must contain finite values", layerName.c_str());
 			}
 		}
 		lua_pop(L, 1);
@@ -413,13 +406,13 @@ void parseLayers(lua_State *L, int layersIdx, int targetWidth, int targetHeight,
 			if (!layer.placement.isAffine2DTransform())
 			{
 				lua_pop(L, 1);
-				throw love::Exception("pointer layer '%s' transform must be a 2D affine transform", layerName.c_str());
+				throw love::Exception("pointer layer '%s' placement must be a 2D affine transform", layerName.c_str());
 			}
 			layer.placementInverse = layer.placement.inverse();
 			if (!matrixFinite(layer.placementInverse))
 			{
 				lua_pop(L, 1);
-				throw love::Exception("pointer layer '%s' transform is not invertible", layerName.c_str());
+				throw love::Exception("pointer layer '%s' placement is not invertible", layerName.c_str());
 			}
 		}
 
@@ -437,10 +430,10 @@ Draw *checkDraw(lua_State *L, int idx)
 {
 	void *memory = lua_touserdata(L, idx);
 	if (memory == nullptr || lua_rawlen(L, idx) != sizeof(DrawUser))
-		throw love::Exception("bad argument #%d (lovex.draw.Draw expected)", idx);
+		throw love::Exception("bad argument #%d (lovex.render.Draw expected)", idx);
 	DrawUser *user = static_cast<DrawUser *>(memory);
 	if (user->magic != DRAW_MAGIC || user->draw == nullptr || !(*user->draw))
-		throw love::Exception("invalid lovex.draw.Draw");
+		throw love::Exception("invalid lovex.render.Draw");
 	return user->draw->get();
 }
 
@@ -449,7 +442,9 @@ Draw *checkDraw(lua_State *L, int idx)
 struct Draw::Impl
 {
 	bool active = false;
+	bool layersUpdated = false;
 	StrongRef<graphics::Texture> composite;
+	std::unique_ptr<Reference> layersTable;
 	std::vector<Layer> layers;
 	size_t commandOrder = 0;
 	bool hasPointer = false;
@@ -472,45 +467,51 @@ bool Draw::isActive() const
 	return impl->active;
 }
 
-bool Draw::hasPointerLayer() const
+void Draw::setLayersTable(lua_State *L, int idx)
 {
-	return impl->hasPointer;
-}
-
-Viewport *Draw::getPointerViewport() const
-{
-	return impl->pointerViewport.get();
-}
-
-const Matrix4 &Draw::getPointerPlacement() const
-{
-	return impl->pointerPlacement;
-}
-
-const Matrix4 &Draw::getPointerPlacementInverse() const
-{
-	return impl->pointerPlacementInverse;
-}
-
-void Draw::begin(lua_State *L, graphics::Texture *composite, int layersIdx)
-{
-	if (impl->active)
-		throw love::Exception("draw.begin called while a frame is active");
-	if (composite == nullptr || !composite->isRenderTarget())
-		throw love::Exception("draw.begin composite must be a Canvas");
-
-	impl->active = false;
-	impl->layers.clear();
-	impl->composite.set(nullptr);
+	if (!lua_istable(L, idx))
+		throw love::Exception("draw.layers must be a table");
+	lua_pushvalue(L, idx);
+	impl->layersTable = std::make_unique<Reference>(L);
+	impl->layersUpdated = false;
 	impl->hasPointer = false;
 	impl->pointerViewport.set(nullptr);
-	impl->commandOrder = 0;
+}
 
+void Draw::pushLayers(lua_State *L) const
+{
+	if (impl->layersTable)
+		impl->layersTable->push(L);
+	else
+		lua_pushnil(L);
+}
+
+void Draw::updateLayers(lua_State *L)
+{
+	if (impl->active)
+		throw love::Exception("draw.updateLayers called while a frame is active");
+	if (!impl->layersTable)
+		throw love::Exception("draw.layers must be a table");
+
+	impl->layersUpdated = false;
+	impl->layersTable->push(L);
+	int layersIdx = lua_gettop(L);
 	std::vector<Layer> parsed;
-	parseLayers(L, layersIdx, composite->getWidth(), composite->getHeight(), true, parsed);
+	try
+	{
+		parseLayers(L, layersIdx, true, parsed);
+	}
+	catch (...)
+	{
+		lua_pop(L, 1);
+		throw;
+	}
+	lua_pop(L, 1);
 
 	impl->layers = std::move(parsed);
-	impl->composite.set(composite);
+	impl->commandOrder = 0;
+	impl->hasPointer = false;
+	impl->pointerViewport.set(nullptr);
 	for (Layer &layer : impl->layers)
 	{
 		if (layer.pointer)
@@ -522,6 +523,44 @@ void Draw::begin(lua_State *L, graphics::Texture *composite, int layersIdx)
 			break;
 		}
 	}
+	impl->layersUpdated = true;
+}
+
+bool Draw::getPointerTransform(Matrix4 &out) const
+{
+	if (!impl->hasPointer || !impl->pointerViewport)
+		return false;
+	out = impl->pointerViewport->getCamera()->getInverseMatrix() * impl->pointerPlacementInverse;
+	return true;
+}
+
+void Draw::begin(graphics::Texture *composite)
+{
+	if (impl->active)
+		throw love::Exception("draw.begin called while a frame is active");
+	if (!impl->layersUpdated)
+		throw love::Exception("draw.begin called before draw:updateLayers()");
+	if (composite == nullptr || !composite->isRenderTarget())
+		throw love::Exception("draw.begin composite must be a Canvas");
+
+	int targetWidth = composite->getWidth();
+	int targetHeight = composite->getHeight();
+	for (Layer &layer : impl->layers)
+	{
+		Viewport *viewport = layer.viewport.get();
+		if (viewport == nullptr || viewport->getCanvas() == nullptr)
+			throw love::Exception("layer '%s'.viewport is invalid", layer.name.c_str());
+		if (viewport->getWidth() != targetWidth || viewport->getHeight() != targetHeight)
+		{
+			int w = viewport->getWidth();
+			int h = viewport->getHeight();
+			throw love::Exception("layer '%s' viewport size %dx%d must match target %dx%d", layer.name.c_str(), w, h, targetWidth, targetHeight);
+		}
+		layer.commands.clear();
+	}
+
+	impl->composite.set(composite);
+	impl->commandOrder = 0;
 	impl->active = true;
 }
 
@@ -555,10 +594,9 @@ void Draw::add(lua_State *L, const char *layerName, double z, int fnIdx)
 void Draw::abort()
 {
 	impl->active = false;
-	impl->layers.clear();
 	impl->composite.set(nullptr);
-	impl->hasPointer = false;
-	impl->pointerViewport.set(nullptr);
+	for (Layer &layer : impl->layers)
+		layer.commands.clear();
 }
 
 namespace
@@ -609,11 +647,12 @@ graphics::Texture *Draw::finish(lua_State *L)
 	}
 
 	graphics::Texture *composite = impl->composite.get();
+	size_t viewportDepth = getActiveViewportDepth(L);
+	size_t baseGfxDepth = gfx->getStackDepth();
 
 	try
 	{
 		gfx->push(graphics::Graphics::STACK_ALL);
-		bool pushed = true;
 		try
 		{
 			for (Layer &layer : impl->layers)
@@ -621,10 +660,13 @@ graphics::Texture *Draw::finish(lua_State *L)
 				std::stable_sort(layer.commands.begin(), layer.commands.end(),
 					[](const LayerCommand &a, const LayerCommand &b) { return a.z < b.z; });
 
+				pushActiveViewport(L, layer.viewport.get());
 				graphics::Texture *layerCanvas = layer.viewport->getCanvas();
-				gfx->setRenderTarget(graphics::Graphics::RenderTarget(layerCanvas), 0);
+
 				gfx->setScissor();
 				gfx->setShader();
+				gfx->setColor(Colorf(1.0f, 1.0f, 1.0f, 1.0f));
+				gfx->setBlendMode(graphics::BLEND_ALPHA, graphics::BLENDALPHA_MULTIPLY);
 				gfx->setDepthMode(graphics::COMPARE_ALWAYS, false);
 				gfx->setStencilMode();
 				gfx->setWireframe(false);
@@ -638,17 +680,26 @@ graphics::Texture *Draw::finish(lua_State *L)
 				for (LayerCommand &command : layer.commands)
 				{
 					gfx->replaceTransform(layer.viewport->getCamera()->getMatrix());
+					gfx->setScissor();
 					gfx->setShader();
 					gfx->setColor(Colorf(1.0f, 1.0f, 1.0f, 1.0f));
 					gfx->setBlendMode(graphics::BLEND_ALPHA, graphics::BLENDALPHA_MULTIPLY);
+					gfx->setDepthMode(graphics::COMPARE_ALWAYS, false);
+					gfx->setStencilMode();
+					gfx->setWireframe(false);
 					callDrawCommand(L, command.fn.get());
 				}
+
+				popActiveViewport(L, layer.viewport.get());
 
 				gfx->setRenderTarget(graphics::Graphics::RenderTarget(composite), 0);
 				gfx->setScissor();
 				gfx->setShader();
 				gfx->setColor(Colorf(1.0f, 1.0f, 1.0f, 1.0f));
 				gfx->setBlendMode(layer.blendMode, layer.blendAlpha);
+				gfx->setDepthMode(graphics::COMPARE_ALWAYS, false);
+				gfx->setStencilMode();
+				gfx->setWireframe(false);
 				gfx->replaceTransform(layer.placement);
 
 				if (layer.composite)
@@ -658,12 +709,21 @@ graphics::Texture *Draw::finish(lua_State *L)
 			}
 
 			gfx->pop();
-			pushed = false;
 		}
 		catch (...)
 		{
-			if (pushed)
-				gfx->pop();
+			while (gfx->getStackDepth() > baseGfxDepth)
+			{
+				try
+				{
+					gfx->pop();
+				}
+				catch (...)
+				{
+					break;
+				}
+			}
+			truncateActiveViewportStack(L, viewportDepth);
 			throw;
 		}
 	}
@@ -674,34 +734,10 @@ graphics::Texture *Draw::finish(lua_State *L)
 	}
 
 	impl->active = false;
-	impl->layers.clear();
+	impl->composite.set(nullptr);
+	for (Layer &layer : impl->layers)
+		layer.commands.clear();
 	return composite;
-}
-
-void Draw::validateLayers(lua_State *L, int layersIdx, int targetWidth, int targetHeight)
-{
-	std::vector<Layer> layers;
-	parseLayers(L, layersIdx, targetWidth, targetHeight, false, layers);
-}
-
-void Draw::inspectPointerLayer(lua_State *L, int layersIdx, int targetWidth, int targetHeight,
-	StrongRef<Viewport> &viewport, bool &hasPointer, Matrix4 &placement, Matrix4 &placementInverse)
-{
-	std::vector<Layer> layers;
-	parseLayers(L, layersIdx, targetWidth, targetHeight, false, layers);
-	viewport.set(nullptr);
-	hasPointer = false;
-	for (Layer &layer : layers)
-	{
-		if (layer.pointer)
-		{
-			hasPointer = true;
-			viewport = layer.viewport;
-			placement = layer.placement;
-			placementInverse = layer.placementInverse;
-			break;
-		}
-	}
 }
 
 namespace
@@ -732,9 +768,16 @@ int w_Draw_begin(lua_State *L)
 		graphics::Texture *composite = luax_totype<graphics::Texture>(L, 2);
 		if (composite == nullptr || !composite->isRenderTarget())
 			throw love::Exception("draw.begin composite must be a Canvas");
-		if (!lua_istable(L, 3))
-			throw love::Exception("draw.begin layers must be an array");
-		draw->begin(L, composite, 3);
+		draw->begin(composite);
+	});
+	return 0;
+}
+
+int w_Draw_updateLayers(lua_State *L)
+{
+	luax_catchexcept(L, [&]() {
+		Draw *draw = checkDraw(L, 1);
+		draw->updateLayers(L);
 	});
 	return 0;
 }
@@ -804,23 +847,83 @@ int w_Draw_isActive(lua_State *L)
 	return resultCount;
 }
 
-int w_new(lua_State *L)
+int w_newDraw(lua_State *L)
 {
 	int resultCount = 0;
 	luax_catchexcept(L, [&]() {
-		if (!lua_isnoneornil(L, 1))
-		{
-			if (!lua_istable(L, 1))
-				throw love::Exception("lovex.draw.new settings must be a table");
-			lua_pushnil(L);
-			while (lua_next(L, 1) != 0)
-			{
-				lua_pop(L, 2);
-				throw love::Exception("lovex.draw.new does not accept settings");
-			}
-		}
+		if (!lua_isnoneornil(L, 1) && !lua_istable(L, 1))
+			throw love::Exception("lovex.render.newDraw layers must be a table");
+
 		std::shared_ptr<Draw> draw = std::make_shared<Draw>();
+		bool hasLayers = lua_istable(L, 1);
+		if (hasLayers)
+			draw->setLayersTable(L, 1);
+		else
+		{
+			lua_newtable(L);
+			draw->setLayersTable(L, -1);
+			lua_pop(L, 1);
+		}
+		if (hasLayers)
+			draw->updateLayers(L);
+
 		pushDraw(L, draw);
+		resultCount = 1;
+	});
+	return resultCount;
+}
+
+int drawIndex(lua_State *L)
+{
+	Draw *draw = checkDraw(L, 1);
+	if (lua_type(L, 2) == LUA_TSTRING)
+	{
+		const char *key = lua_tostring(L, 2);
+		if (strcmp(key, "layers") == 0)
+		{
+			draw->pushLayers(L);
+			return 1;
+		}
+	}
+	lua_pushvalue(L, 2);
+	lua_rawget(L, lua_upvalueindex(1));
+	return 1;
+}
+
+int drawNewIndex(lua_State *L)
+{
+	Draw *draw = checkDraw(L, 1);
+	const char *key = luaL_checkstring(L, 2);
+	if (strcmp(key, "layers") == 0)
+	{
+		try
+		{
+			draw->setLayersTable(L, 3);
+		}
+		catch (const std::exception &e)
+		{
+			return luaL_error(L, "%s", e.what());
+		}
+		return 0;
+	}
+	return luaL_error(L, "Draw has no field '%s'", key);
+}
+
+int w_Draw_getPointerTransform(lua_State *L)
+{
+	int resultCount = 0;
+	luax_catchexcept(L, [&]() {
+		Draw *draw = checkDraw(L, 1);
+		Matrix4 matrix;
+		if (!draw->getPointerTransform(matrix))
+		{
+			lua_pushnil(L);
+			resultCount = 1;
+			return;
+		}
+		math::Transform *transform = new math::Transform(matrix);
+		luax_pushtype(L, transform);
+		transform->release();
 		resultCount = 1;
 	});
 	return resultCount;
@@ -832,6 +935,8 @@ const luaL_Reg methods[] = {
 	{"finish", w_Draw_finish},
 	{"abort", w_Draw_abort},
 	{"isActive", w_Draw_isActive},
+	{"getPointerTransform", w_Draw_getPointerTransform},
+	{"updateLayers", w_Draw_updateLayers},
 	{0, 0}
 };
 
@@ -845,28 +950,36 @@ void pushDraw(lua_State *L, const std::shared_ptr<Draw> &draw)
 	luaL_setmetatable(L, DRAW_MT);
 }
 
-extern "C" int luaopen_lovex_draw(lua_State *L)
+bool getLovexRenderDrawPointerTransform(lua_State *L, int idx, Matrix4 &out)
 {
+	Draw *draw = checkDraw(L, idx);
+	return draw->getPointerTransform(out);
+}
+
+void initLovexRenderDraw(lua_State *L, int renderIdx)
+{
+	renderIdx = lua_absindex(L, renderIdx);
 	if (luaL_newmetatable(L, DRAW_MT))
 	{
+		int metatableIdx = lua_gettop(L);
 		lua_pushcfunction(L, drawGc);
-		lua_setfield(L, -2, "__gc");
+		lua_setfield(L, metatableIdx, "__gc");
+
 		lua_newtable(L);
+		int methodsIdx = lua_gettop(L);
 		luaL_setfuncs(L, methods, 0);
-		lua_setfield(L, -2, "__index");
+
+		lua_pushvalue(L, methodsIdx);
+		lua_pushcclosure(L, drawIndex, 1);
+		lua_setfield(L, metatableIdx, "__index");
+		lua_pushcfunction(L, drawNewIndex);
+		lua_setfield(L, metatableIdx, "__newindex");
+		lua_pop(L, 1); // methods table
 	}
 	lua_pop(L, 1);
 
-	luax_insistglobal(L, "lovex");
-	int lovexIndex = lua_gettop(L);
-	lua_newtable(L);
-	int moduleIndex = lua_gettop(L);
-	lua_pushcfunction(L, w_new);
-	lua_setfield(L, moduleIndex, "new");
-	lua_pushvalue(L, moduleIndex);
-	lua_setfield(L, lovexIndex, "draw");
-	lua_remove(L, lovexIndex);
-	return 1;
+	lua_pushcfunction(L, w_newDraw);
+	lua_setfield(L, renderIdx, "newDraw");
 }
 
 } // lovex

@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <vector>
 
 namespace love
 {
@@ -288,6 +289,146 @@ void Viewport::createCanvas()
 	settings.dpiScale = 1.0f;
 
 	canvas.set(gfx->newTexture(settings), Acquire::NORETAIN);
+}
+
+
+namespace
+{
+
+constexpr const char *VIEWPORT_STATE_MT = "lovex.viewport.state";
+char VIEWPORT_STATE_MARKER;
+
+struct ActiveViewport
+{
+	StrongRef<Viewport> viewport;
+	size_t graphicsDepth = 0;
+};
+
+struct ViewportStack
+{
+	std::vector<ActiveViewport> stack;
+};
+
+struct ViewportStateHolder
+{
+	ViewportStack *state = nullptr;
+};
+
+int viewportStateGc(lua_State *L)
+{
+	ViewportStateHolder *holder = static_cast<ViewportStateHolder *>(lua_touserdata(L, 1));
+	if (holder != nullptr && holder->state != nullptr)
+	{
+		delete holder->state;
+		holder->state = nullptr;
+	}
+	return 0;
+}
+
+ViewportStack *findViewportStack(lua_State *L)
+{
+	if (L == nullptr)
+		return nullptr;
+	lua_rawgetp(L, LUA_REGISTRYINDEX, &VIEWPORT_STATE_MARKER);
+	ViewportStateHolder *holder = static_cast<ViewportStateHolder *>(lua_touserdata(L, -1));
+	lua_pop(L, 1);
+	return holder != nullptr ? holder->state : nullptr;
+}
+
+} // namespace
+
+void initViewportState(lua_State *L)
+{
+	if (L == nullptr)
+		return;
+	lua_rawgetp(L, LUA_REGISTRYINDEX, &VIEWPORT_STATE_MARKER);
+	bool exists = lua_touserdata(L, -1) != nullptr;
+	lua_pop(L, 1);
+	if (exists)
+		return;
+
+	if (luaL_newmetatable(L, VIEWPORT_STATE_MT))
+	{
+		lua_pushcfunction(L, viewportStateGc);
+		lua_setfield(L, -2, "__gc");
+		lua_pushliteral(L, "lovex.viewport.state");
+		lua_setfield(L, -2, "__name");
+	}
+	lua_pop(L, 1);
+
+	ViewportStateHolder *holder = static_cast<ViewportStateHolder *>(lua_newuserdatauv(L, sizeof(ViewportStateHolder), 0));
+	holder->state = new ViewportStack();
+	luaL_setmetatable(L, VIEWPORT_STATE_MT);
+	lua_rawsetp(L, LUA_REGISTRYINDEX, &VIEWPORT_STATE_MARKER);
+}
+
+void pushActiveViewport(lua_State *L, Viewport *viewport)
+{
+	initViewportState(L);
+	ViewportStack *state = findViewportStack(L);
+	if (state == nullptr)
+		throw love::Exception("lovex.viewport is not initialized");
+
+	auto gfx = Module::getInstance<graphics::Graphics>(Module::M_GRAPHICS);
+	if (gfx == nullptr)
+		throw love::Exception("love.graphics must be created before pushing a viewport");
+
+	bool gfxPushed = false;
+	bool entryAdded = false;
+	try
+	{
+		gfx->push(graphics::Graphics::STACK_ALL);
+		gfxPushed = true;
+
+		state->stack.push_back({ StrongRef<Viewport>(viewport), gfx->getStackDepth() });
+		entryAdded = true;
+
+		gfx->setRenderTarget(graphics::Graphics::RenderTarget(viewport->getCanvas()), 0);
+		gfx->replaceTransform(viewport->getCamera()->getMatrix());
+	}
+	catch (...)
+	{
+		if (entryAdded)
+			state->stack.pop_back();
+		if (gfxPushed)
+			gfx->pop();
+		throw;
+	}
+}
+
+void popActiveViewport(lua_State *L, Viewport *viewport)
+{
+	ViewportStack *state = findViewportStack(L);
+	if (state == nullptr || state->stack.empty())
+		throw love::Exception("cannot pop viewport: no active viewport");
+
+	ActiveViewport &top = state->stack.back();
+	if (top.viewport.get() != viewport)
+		throw love::Exception("cannot pop viewport: viewport is not the active viewport");
+
+	auto gfx = Module::getInstance<graphics::Graphics>(Module::M_GRAPHICS);
+	if (gfx == nullptr)
+		throw love::Exception("love.graphics must be created before popping a viewport");
+	if (gfx->getStackDepth() != top.graphicsDepth)
+		throw love::Exception("cannot pop viewport: graphics stack was changed while the viewport was active");
+
+	gfx->pop();
+	state->stack.pop_back();
+}
+
+size_t getActiveViewportDepth(lua_State *L)
+{
+	ViewportStack *state = findViewportStack(L);
+	return state != nullptr ? state->stack.size() : 0;
+}
+
+void truncateActiveViewportStack(lua_State *L, size_t depth)
+{
+	ViewportStack *state = findViewportStack(L);
+	if (state == nullptr)
+		return;
+	if (state->stack.size() > depth)
+		state->stack.resize(depth);
 }
 
 } // lovex

@@ -848,6 +848,7 @@ add_library(love_lovex STATIC
 	src/modules/lovex/AabbWorld.cpp
 	src/modules/lovex/AabbWorld.h
 	src/modules/lovex/Draw.cpp
+	src/modules/lovex/Render.cpp
 	src/modules/lovex/Draw.h
 	src/modules/lovex/ImGui.cpp
 	src/modules/lovex/ImGui.h

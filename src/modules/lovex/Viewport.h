@@ -26,6 +26,7 @@
 #include "common/Vector.h"
 #include "common/pixelformat.h"
 #include "graphics/Texture.h"
+#include "common/runtime.h"
 
 namespace love
 {
@@ -135,6 +136,12 @@ private:
 	StrongRef<Camera> camera;
 	StrongRef<graphics::Texture> canvas;
 };
+
+void initViewportState(lua_State *L);
+void pushActiveViewport(lua_State *L, Viewport *viewport);
+void popActiveViewport(lua_State *L, Viewport *viewport);
+size_t getActiveViewportDepth(lua_State *L);
+void truncateActiveViewportStack(lua_State *L, size_t depth);
 
 } // lovex
 } // love
