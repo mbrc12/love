@@ -711,12 +711,6 @@ int luax_catchexcept(lua_State *L, const T& func)
 		const char *message = e.what();
 		should_error = true;
 		lua_pushstring(L, message);
-
-#ifdef LOVE_EMSCRIPTEN
-		EM_ASM(
-			Module.setExceptionMessage(UTF8ToString($0)), message
-		);
-#endif
 	}
 
 	if (should_error)
@@ -739,12 +733,6 @@ int luax_catchexcept(lua_State *L, const T& func, const F& finallyfunc)
 		const char *message = e.what();
 		should_error = true;
 		lua_pushstring(L, message);
-
-#ifdef LOVE_EMSCRIPTEN
-		EM_ASM(
-			Module.setExceptionMessage(UTF8ToString($0)), message
-		);
-#endif
 	}
 
 	finallyfunc(should_error);

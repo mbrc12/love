@@ -30,6 +30,7 @@
 #include <cmath>
 #include <cctype>
 #include <cstring>
+#include <cstdio>
 #include <string>
 #include <string_view>
 
@@ -415,6 +416,189 @@ int w_screenToCanvasTransform(lua_State *L)
 	return 1;
 }
 
+
+int hexDigit(char c)
+{
+	if (c >= '0' && c <= '9')
+		return c - '0';
+	if (c >= 'a' && c <= 'f')
+		return c - 'a' + 10;
+	if (c >= 'A' && c <= 'F')
+		return c - 'A' + 10;
+	return -1;
+}
+
+void pushColorTable(lua_State *L, double r, double g, double b, double a)
+{
+	lua_createtable(L, 4, 0);
+	lua_pushnumber(L, r);
+	lua_rawseti(L, -2, 1);
+	lua_pushnumber(L, g);
+	lua_rawseti(L, -2, 2);
+	lua_pushnumber(L, b);
+	lua_rawseti(L, -2, 3);
+	lua_pushnumber(L, a);
+	lua_rawseti(L, -2, 4);
+}
+
+double readColorComponent(lua_State *L, int idx, const char *name)
+{
+	double value = luaL_checknumber(L, idx);
+	if (!std::isfinite(value))
+		luaL_error(L, "color.%s must be a finite number", name);
+	return value;
+}
+
+double srgbToLinearValue(double value)
+{
+	if (value <= 0.04045)
+		return value / 12.92;
+	return std::pow((value + 0.055) / 1.055, 2.4);
+}
+
+double linearToSrgbValue(double value)
+{
+	if (value <= 0.0031308)
+		return value * 12.92;
+	return 1.055 * std::pow(value, 1.0 / 2.4) - 0.055;
+}
+
+int w_hexToColor(lua_State *L)
+{
+	if (lua_type(L, 1) != LUA_TSTRING)
+		return luaL_error(L, "hex color must be a string");
+	size_t length = 0;
+	const char *text = lua_tolstring(L, 1, &length);
+	if (length > 0 && text[0] == '#')
+	{
+		text++;
+		length--;
+	}
+
+	if (length != 3 && length != 4 && length != 6 && length != 8)
+		return luaL_error(L, "hex color must have 3, 4, 6 or 8 hex digits");
+
+	for (size_t i = 0; i < length; i++)
+	{
+		if (hexDigit(text[i]) < 0)
+			return luaL_error(L, "hex color contains an invalid hex digit");
+	}
+
+	bool shorthand = length == 3 || length == 4;
+	double values[4] = {0.0, 0.0, 0.0, 1.0};
+	int components = length <= 4 ? 3 : 3;
+	if (length == 4 || length == 8)
+		components = 4;
+
+	for (int i = 0; i < components; i++)
+	{
+		double component;
+		if (shorthand)
+			component = hexDigit(text[i]) * 17.0 / 255.0;
+		else
+			component = (hexDigit(text[i * 2]) * 16 + hexDigit(text[i * 2 + 1])) / 255.0;
+		values[i] = component;
+	}
+
+	pushColorTable(L, values[0], values[1], values[2], values[3]);
+	return 1;
+}
+
+int w_colorToHex(lua_State *L)
+{
+	luaL_checktype(L, 1, LUA_TTABLE);
+	int idx = lua_absindex(L, 1);
+	lua_rawgeti(L, idx, 1);
+	double r = lua_isnil(L, -1) ? 0.0 : readColorComponent(L, -1, "red");
+	lua_pop(L, 1);
+	lua_rawgeti(L, idx, 2);
+	double g = lua_isnil(L, -1) ? 0.0 : readColorComponent(L, -1, "green");
+	lua_pop(L, 1);
+	lua_rawgeti(L, idx, 3);
+	double b = lua_isnil(L, -1) ? 0.0 : readColorComponent(L, -1, "blue");
+	lua_pop(L, 1);
+	lua_rawgeti(L, idx, 4);
+	double a = lua_isnil(L, -1) ? 1.0 : readColorComponent(L, -1, "alpha");
+	lua_pop(L, 1);
+
+	auto byte = [](double value) -> int {
+		double clamped = std::min(1.0, std::max(0.0, value));
+		return (int) std::floor(clamped * 255.0 + 0.5);
+	};
+
+	int rb = byte(r);
+	int gb = byte(g);
+	int bb = byte(b);
+	int ab = byte(a);
+	char buffer[10];
+	if (ab < 255)
+		std::snprintf(buffer, sizeof(buffer), "#%02x%02x%02x%02x", rb, gb, bb, ab);
+	else
+		std::snprintf(buffer, sizeof(buffer), "#%02x%02x%02x", rb, gb, bb);
+	lua_pushstring(L, buffer);
+	return 1;
+}
+
+int w_srgbToLinear(lua_State *L)
+{
+	if (lua_istable(L, 1))
+	{
+		int idx = lua_absindex(L, 1);
+		lua_rawgeti(L, idx, 1);
+		double r = readColorComponent(L, -1, "red");
+		lua_pop(L, 1);
+		lua_rawgeti(L, idx, 2);
+		double g = readColorComponent(L, -1, "green");
+		lua_pop(L, 1);
+		lua_rawgeti(L, idx, 3);
+		double b = readColorComponent(L, -1, "blue");
+		lua_pop(L, 1);
+		lua_rawgeti(L, idx, 4);
+		double a = lua_isnil(L, -1) ? 1.0 : readColorComponent(L, -1, "alpha");
+		lua_pop(L, 1);
+		pushColorTable(L, srgbToLinearValue(r), srgbToLinearValue(g), srgbToLinearValue(b), a);
+		return 1;
+	}
+
+	if (lua_type(L, 1) != LUA_TNUMBER)
+		return luaL_error(L, "srgbToLinear value must be a finite number or color table");
+	double value = lua_tonumber(L, 1);
+	if (!std::isfinite(value))
+		return luaL_error(L, "srgbToLinear value must be a finite number or color table");
+	lua_pushnumber(L, srgbToLinearValue(value));
+	return 1;
+}
+
+int w_linearToSrgb(lua_State *L)
+{
+	if (lua_istable(L, 1))
+	{
+		int idx = lua_absindex(L, 1);
+		lua_rawgeti(L, idx, 1);
+		double r = readColorComponent(L, -1, "red");
+		lua_pop(L, 1);
+		lua_rawgeti(L, idx, 2);
+		double g = readColorComponent(L, -1, "green");
+		lua_pop(L, 1);
+		lua_rawgeti(L, idx, 3);
+		double b = readColorComponent(L, -1, "blue");
+		lua_pop(L, 1);
+		lua_rawgeti(L, idx, 4);
+		double a = lua_isnil(L, -1) ? 1.0 : readColorComponent(L, -1, "alpha");
+		lua_pop(L, 1);
+		pushColorTable(L, linearToSrgbValue(r), linearToSrgbValue(g), linearToSrgbValue(b), a);
+		return 1;
+	}
+
+	if (lua_type(L, 1) != LUA_TNUMBER)
+		return luaL_error(L, "linearToSrgb value must be a finite number or color table");
+	double value = lua_tonumber(L, 1);
+	if (!std::isfinite(value))
+		return luaL_error(L, "linearToSrgb value must be a finite number or color table");
+	lua_pushnumber(L, linearToSrgbValue(value));
+	return 1;
+}
+
 static const luaL_Reg functions[] = {
 	{"copy", w_copy},
 	{"merge", w_merge},
@@ -435,6 +619,10 @@ static const luaL_Reg functions[] = {
 	{"screenToCanvas", w_screenToCanvas},
 	{"canvasToScreen", w_canvasToScreen},
 	{"screenToCanvasTransform", w_screenToCanvasTransform},
+	{"hexToColor", w_hexToColor},
+	{"colorToHex", w_colorToHex},
+	{"srgbToLinear", w_srgbToLinear},
+	{"linearToSrgb", w_linearToSrgb},
 	{0, 0}
 };
 

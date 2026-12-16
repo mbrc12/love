@@ -860,6 +860,7 @@ add_library(love_lovex STATIC
 	src/modules/lovex/Random.h
 	src/modules/lovex/Screen.cpp
 	src/modules/lovex/Screen.h
+	src/modules/lovex/Postprocess.cpp
 	src/modules/lovex/StateMachine.cpp
 	src/modules/lovex/StateMachine.h
 	src/modules/lovex/Tween.cpp
@@ -2049,6 +2050,7 @@ else()
 			"-s EXPORTED_FUNCTIONS=\"['_main', '_malloc', '_love_web_set_window_size', '_love_web_get_window_width', '_love_web_get_window_height']\""
 			"-s EXPORTED_RUNTIME_METHODS=HEAPU8"
 			"-s ALLOW_MEMORY_GROWTH=1" # for dynamic resizing of memory, should not have a performance impact as using WASM
+			"-s STACK_SIZE=2097152" # native shader compilation uses more than the 64 KiB default stack
 			"-s FORCE_FILESYSTEM=1" # to fix Module.addDependency not existing
 			"-lidbfs.js" # to fix the ReferenceError: IDBFS is not defined
 			"-lwebsocket.js" # websocket API

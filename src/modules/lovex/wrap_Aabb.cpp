@@ -273,6 +273,20 @@ int aabbMerge(lua_State *L)
 	return 1;
 }
 
+int aabbGetCenter(lua_State *L)
+{
+	const Aabb *box = checkRawAabb(L, 1);
+	pushVec2(L, Vec2(box->x + box->w * 0.5, box->y + box->h * 0.5));
+	return 1;
+}
+
+int aabbGetSize(lua_State *L)
+{
+	const Aabb *box = checkRawAabb(L, 1);
+	pushVec2(L, Vec2(box->w, box->h));
+	return 1;
+}
+
 int aabbCopy(lua_State *L)
 {
 	pushRawAabb(L, *checkRawAabb(L, 1));
@@ -315,10 +329,66 @@ int w_fromCenter(lua_State *L)
 
 int w_intersects(lua_State *L)
 {
-	const Aabb *a = checkRawAabb(L, 1);
-	const Aabb *b = checkRawAabb(L, 2);
-	luax_pushboolean(L, a->intersects(*b));
-	return 1;
+	int resultCount = 0;
+	luax_catchexcept(L, [&]() {
+		const Aabb *a = checkRawAabb(L, 1);
+		const Aabb *b = checkRawAabb(L, 2);
+		Aabb expanded = *a;
+		if (!lua_isnoneornil(L, 3))
+		{
+			if (lua_type(L, 3) != LUA_TNUMBER)
+				throw love::Exception("intersects expand must be a finite number");
+			double expand = lua_tonumber(L, 3);
+			if (!std::isfinite(expand))
+				throw love::Exception("intersects expand must be a finite number");
+			expanded.x -= expand;
+			expanded.y -= expand;
+			expanded.w = std::max(0.0, expanded.w + expand * 2.0);
+			expanded.h = std::max(0.0, expanded.h + expand * 2.0);
+		}
+		luax_pushboolean(L, expanded.intersects(*b));
+		resultCount = 1;
+	});
+	return resultCount;
+}
+
+int w_layer(lua_State *L)
+{
+	int resultCount = 0;
+	luax_catchexcept(L, [&]() {
+		int count = lua_gettop(L);
+		lua_Integer bits = 0;
+		for (int i = 1; i <= count; i++)
+		{
+			if (!lua_isinteger(L, i))
+				throw love::Exception("layer index must be an integer in 0..31");
+			lua_Integer index = lua_tointeger(L, i);
+			if (index < 0 || index > 31)
+				throw love::Exception("layer index must be an integer in 0..31");
+			bits |= (lua_Integer(1) << index);
+		}
+		lua_pushinteger(L, bits);
+		resultCount = 1;
+	});
+	return resultCount;
+}
+
+int w_hasLayer(lua_State *L)
+{
+	int resultCount = 0;
+	luax_catchexcept(L, [&]() {
+		if (!lua_isinteger(L, 1))
+			throw love::Exception("hasLayer mask must be an integer");
+		if (!lua_isinteger(L, 2))
+			throw love::Exception("hasLayer index must be an integer in 0..31");
+		lua_Integer mask = lua_tointeger(L, 1);
+		lua_Integer index = lua_tointeger(L, 2);
+		if (index < 0 || index > 31)
+			throw love::Exception("hasLayer index must be an integer in 0..31");
+		luax_pushboolean(L, (mask & (lua_Integer(1) << index)) != 0);
+		resultCount = 1;
+	});
+	return resultCount;
 }
 
 int w_containsPoint(lua_State *L)
@@ -777,6 +847,33 @@ int w_Body_setBox(lua_State *L)
 	return 0;
 }
 
+int w_Body_getCenter(lua_State *L)
+{
+	const Aabb &box = checkBody(L, 1)->getBox();
+	pushVec2(L, Vec2(box.x + box.w * 0.5, box.y + box.h * 0.5));
+	return 1;
+}
+
+int w_Body_setCenter(lua_State *L)
+{
+	Body *body = checkBody(L, 1);
+	Vec2 center;
+	if (isVec2(L, 2))
+	{
+		const Vec2 *value = checkVec2(L, 2);
+		center.x = value->x;
+		center.y = value->y;
+	}
+	else
+	{
+		center.x = luaL_checknumber(L, 2);
+		center.y = luaL_checknumber(L, 3);
+	}
+	const Aabb &box = body->getBox();
+	body->setPosition(center.x - box.w * 0.5, center.y - box.h * 0.5);
+	return 0;
+}
+
 int w_Body_destroy(lua_State *L)
 {
 	Body *body = luax_checktype<Body>(L, 1);
@@ -831,6 +928,8 @@ const luaL_Reg aabbFunctions[] = {
 	{"newWorld", w_newWorld},
 	{"fromPoints", w_fromPoints},
 	{"fromCenter", w_fromCenter},
+	{"layer", w_layer},
+	{"hasLayer", w_hasLayer},
 	{"intersects", w_intersects},
 	{"containsPoint", w_containsPoint},
 	{"containsBox", w_containsBox},
@@ -860,8 +959,10 @@ const luaL_Reg bodyFunctions[] = {
 	{"setEnabled", w_Body_setEnabled},
 	{"getBox", w_Body_getBox},
 	{"getPosition", w_Body_getPosition},
+	{"getCenter", w_Body_getCenter},
 	{"getSize", w_Body_getSize},
 	{"setPosition", w_Body_setPosition},
+	{"setCenter", w_Body_setCenter},
 	{"setBox", w_Body_setBox},
 	{"query", w_Body_query},
 	{"destroy", w_Body_destroy},
@@ -876,6 +977,8 @@ const luaL_Reg aabbMethods[] = {
 	{"move", aabbMove},
 	{"includePoint", aabbIncludePoint},
 	{"merge", aabbMerge},
+	{"getCenter", aabbGetCenter},
+	{"getSize", aabbGetSize},
 	{"copy", aabbCopy},
 	{"type", aabbType},
 	{0, 0}
