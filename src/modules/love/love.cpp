@@ -175,6 +175,7 @@ extern "C"
 	extern int luaopen_lovex_tween(lua_State*);
 	extern int luaopen_lovex_render(lua_State*);
 	extern int luaopen_lovex_post(lua_State*);
+	extern int luaopen_lovex_graphics(lua_State*);
 	extern int luaopen_lovex_debug(lua_State*);
 	extern int luaopen_love_nogame(lua_State*);
 	extern int luaopen_love_arg(lua_State*);
@@ -563,6 +564,7 @@ int luaopen_love(lua_State *L)
 	love::luax_preload(L, luaopen_lovex_tween, "lovex.tween");
 	love::luax_preload(L, luaopen_lovex_render, "lovex.render");
 	love::luax_preload(L, luaopen_lovex_post, "lovex.post");
+	love::luax_preload(L, luaopen_lovex_graphics, "lovex.graphics");
 	love::luax_preload(L, luaopen_lovex_debug, "lovex.debug");
 	love::luax_require(L, "lovex.math");
 	lua_pop(L, 1);
@@ -591,6 +593,8 @@ int luaopen_love(lua_State *L)
 	love::luax_require(L, "lovex.render");
 	lua_pop(L, 1);
 	love::luax_require(L, "lovex.post");
+	lua_pop(L, 1);
+	love::luax_require(L, "lovex.graphics");
 	lua_pop(L, 1);
 	love::luax_require(L, "lovex.debug");
 	lua_pop(L, 1);
