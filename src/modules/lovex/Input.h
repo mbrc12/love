@@ -28,6 +28,7 @@ struct lua_State;
 // SDL
 #include <SDL3/SDL.h>
 
+#include <array>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -164,9 +165,9 @@ struct TouchPoint
 
 struct PadState
 {
-	bool connected = true;
+	bool connected = false;
 	std::unordered_set<int> buttons;
-	double axes[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+	double axes[SDL_GAMEPAD_AXIS_COUNT] = {};
 };
 
 struct RawState
@@ -326,6 +327,7 @@ private:
 	uint64_t nextEventSeq = 0;
 
 	std::map<int, SDL_Gamepad *> gamepadHandles;
+	std::unordered_set<int> closedGamepads;
 
 	double clock = 0.0;
 

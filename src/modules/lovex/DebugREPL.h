@@ -44,6 +44,10 @@ struct DebugReplState
 	std::string stepMode;
 	int stepTargetDepth = 0;
 	bool hookInstalled = false;
+	bool hasSavedHook = false;
+	lua_Hook previousHook = nullptr;
+	int previousHookMask = 0;
+	int previousHookCount = 0;
 };
 
 DebugReplState *ensureDebugReplState(lua_State *L);

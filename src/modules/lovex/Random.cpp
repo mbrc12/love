@@ -25,6 +25,8 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <random>
+#include <chrono>
 
 namespace love
 {
@@ -115,6 +117,23 @@ struct ChaCha20
 	uint32_t block[16] = {};
 	int index = 16;
 
+	static uint32_t entropyWord()
+	{
+		std::random_device device;
+		return ((uint32_t) device() << 16) ^ (uint32_t) device() ^
+			(uint32_t) std::chrono::high_resolution_clock::now().time_since_epoch().count();
+	}
+
+	void seedEntropy()
+	{
+		for (uint32_t &word : key)
+			word = entropyWord();
+		for (uint32_t &word : nonce)
+			word = entropyWord();
+		counter = 0;
+		index = 16;
+	}
+
 	void seed(uint64_t value)
 	{
 		for (uint32_t &word : key)
@@ -174,6 +193,7 @@ struct RNG::Engine
 {
 	virtual ~Engine() {}
 	virtual void seed(uint64_t value) = 0;
+	virtual void seedEntropy() = 0;
 	virtual uint64_t next64() = 0;
 };
 
@@ -181,6 +201,7 @@ struct FastEngine : public RNG::Engine
 {
 	Xoshiro128 state;
 	void seed(uint64_t value) override { state.seed(value); }
+	void seedEntropy() override { state.seed((uint64_t) std::random_device{}()); }
 	uint64_t next64() override
 	{
 		uint64_t high = state.next32();
@@ -193,6 +214,13 @@ struct DefaultEngine : public RNG::Engine
 {
 	Xoshiro256 state;
 	void seed(uint64_t value) override { state.seed(value); }
+	void seedEntropy() override
+	{
+		std::random_device device;
+		uint64_t seedValue = ((uint64_t) device() << 32) ^ (uint64_t) device();
+		seedValue ^= (uint64_t) std::chrono::high_resolution_clock::now().time_since_epoch().count();
+		state.seed(seedValue);
+	}
 	uint64_t next64() override { return state.next64(); }
 };
 
@@ -200,6 +228,7 @@ struct SecureEngine : public RNG::Engine
 {
 	ChaCha20 state;
 	void seed(uint64_t value) override { state.seed(value); }
+	void seedEntropy() override { state.seedEntropy(); }
 	uint64_t next64() override
 	{
 		uint64_t high = state.next32();
@@ -244,6 +273,24 @@ RNG::RNG(Flavor flavor, uint64_t seed)
 			break;
 	}
 	engine->seed(seed);
+}
+
+RNG::RNG(Flavor flavor)
+	: flavorValue(flavor)
+{
+	switch (flavor)
+	{
+		case FAST:
+			engine = std::make_unique<FastEngine>();
+			break;
+		case DEFAULT:
+			engine = std::make_unique<DefaultEngine>();
+			break;
+		case SECURE:
+			engine = std::make_unique<SecureEngine>();
+			break;
+	}
+	engine->seedEntropy();
 }
 
 RNG::~RNG() = default;

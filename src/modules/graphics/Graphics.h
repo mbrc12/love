@@ -117,6 +117,7 @@ class Graphics : public Module
 public:
 
 	static love::Type type;
+	static uint64_t getInstanceGeneration();
 
 	enum DrawMode
 	{

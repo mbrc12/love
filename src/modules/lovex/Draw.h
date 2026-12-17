@@ -51,7 +51,7 @@ public:
 	void setLayersTable(lua_State *L, int idx);
 	void pushLayers(lua_State *L) const;
 	void updateLayers(lua_State *L);
-	graphics::Texture *finish(lua_State *L);
+	StrongRef<graphics::Texture> finish(lua_State *L);
 	void abort();
 
 	bool isActive() const;

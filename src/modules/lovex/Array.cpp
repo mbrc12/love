@@ -344,14 +344,9 @@ using DataFor = typename ArrayTraits<T>::Data;
 template <typename T>
 DataFor<T> *tryCheck(lua_State *L, int idx)
 {
-	void *mem = lua_touserdata(L, idx);
-	if (mem == nullptr || lua_rawlen(L, idx) != sizeof(DataFor<T>))
+	DataFor<T> *data = static_cast<DataFor<T> *>(luaL_testudata(L, idx, ArrayTraits<T>::metatable));
+	if (data == nullptr || data->magic != ArrayTraits<T>::magic)
 		return nullptr;
-
-	DataFor<T> *data = static_cast<DataFor<T> *>(mem);
-	if (data->magic != ArrayTraits<T>::magic)
-		return nullptr;
-
 	return data;
 }
 
@@ -378,8 +373,8 @@ DataFor<T> *pushArray(lua_State *L)
 template <typename T>
 int arrayGC(lua_State *L)
 {
-	DataFor<T> *data = static_cast<DataFor<T> *>(lua_touserdata(L, 1));
-	if (data != nullptr && lua_rawlen(L, 1) == sizeof(DataFor<T>) && data->magic == ArrayTraits<T>::magic)
+	DataFor<T> *data = static_cast<DataFor<T> *>(luaL_testudata(L, 1, ArrayTraits<T>::metatable));
+	if (data != nullptr && data->magic == ArrayTraits<T>::magic)
 	{
 		data->magic = 0;
 		data->~DataFor<T>();

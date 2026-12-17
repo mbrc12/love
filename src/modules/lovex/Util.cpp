@@ -266,8 +266,8 @@ int w_join(lua_State *L)
 	const char *separator = luaL_checklstring(L, 2, &sepLength);
 	size_t n = lua_rawlen(L, table);
 	std::string result;
-	if (n > 0 && n <= std::string().max_size() / 8)
-		result.reserve(n * 8);
+	if (n > 0)
+		result.reserve(n * 4);
 	for (size_t i = 1; i <= n; i++)
 	{
 		if (i > 1)
@@ -486,9 +486,7 @@ int w_hexToColor(lua_State *L)
 
 	bool shorthand = length == 3 || length == 4;
 	double values[4] = {0.0, 0.0, 0.0, 1.0};
-	int components = length <= 4 ? 3 : 3;
-	if (length == 4 || length == 8)
-		components = 4;
+	int components = (length == 4 || length == 8) ? 4 : 3;
 
 	for (int i = 0; i < components; i++)
 	{

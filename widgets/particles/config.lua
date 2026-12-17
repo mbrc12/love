@@ -68,6 +68,33 @@ function M.clone(value)
     return deepCopy(value)
 end
 
+local function signatureValue(value)
+    local kind = type(value)
+    if kind == "number" then
+        if math.abs(value) < 1e-12 then value = 0 end
+        return string.format("%.12g", value)
+    elseif kind == "string" then
+        return string.format("%q", value)
+    elseif kind == "boolean" then
+        return value and "true" or "false"
+    elseif kind == "table" then
+        local keys = {}
+        for key in pairs(value) do keys[#keys + 1] = key end
+        table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+        local parts = {}
+        for i, key in ipairs(keys) do
+            parts[i] = tostring(key) .. "=" .. signatureValue(value[key])
+        end
+        return "{" .. table.concat(parts, ",") .. "}"
+    end
+    return tostring(value)
+end
+
+--- Cheap deterministic fingerprint for change detection.
+function M.signature(cfg)
+    return signatureValue(cfg)
+end
+
 function M.distributions()
     return DISTRIBUTIONS
 end

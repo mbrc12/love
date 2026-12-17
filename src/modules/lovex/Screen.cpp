@@ -29,6 +29,7 @@
 #include "graphics/Texture.h"
 #include "graphics/renderstate.h"
 #include "math/Transform.h"
+#include "Debug.h"
 
 // STD
 #include <algorithm>
@@ -89,9 +90,16 @@ struct ManagerImpl
 {
 	CanvasConfig canvasConfig;
 	StrongRef<graphics::Texture> canvas; // main composite
+	uint64_t graphicsGeneration = 0;
 	float clearColor[4] = {0.0f, 0.0f, 0.0f, 1.0f};
 
 	bool fitInteger = false;
+	bool placementValid = false;
+	int placementWindowW = 0;
+	int placementWindowH = 0;
+	double placementCanvasW = 0.0;
+	double placementCanvasH = 0.0;
+	Placement cachedPlacement;
 	std::unique_ptr<Reference> fitFn;
 	std::unique_ptr<Reference> presentFn;
 
@@ -561,8 +569,25 @@ std::unique_ptr<Reference> retainTransitionOption(lua_State *L, int optionsIdx)
 	return std::make_unique<Reference>(L);
 }
 
+void ensureManagerGraphics(ManagerImpl *impl, graphics::Graphics *gfx)
+{
+	uint64_t generation = graphics::Graphics::getInstanceGeneration();
+	if (impl->graphicsGeneration == generation && impl->canvas)
+		return;
+	impl->canvas.set(createCanvasTexture(impl->canvasConfig), Acquire::NORETAIN);
+	impl->fromCanvas.set(nullptr);
+	impl->toCanvas.set(nullptr);
+	impl->fromRendered = false;
+	impl->toRendered = false;
+	impl->graphicsGeneration = generation;
+}
+
 void ensureTransitionCanvases(ManagerImpl *impl)
 {
+	auto gfx = Module::getInstance<graphics::Graphics>(Module::M_GRAPHICS);
+	if (gfx == nullptr)
+		throw love::Exception("love.graphics must be created before a screen transition");
+	ensureManagerGraphics(impl, gfx);
 	if (!impl->fromCanvas)
 		impl->fromCanvas.set(createCanvasTexture(impl->canvasConfig), Acquire::NORETAIN);
 	if (!impl->toCanvas)
@@ -597,7 +622,21 @@ void computePlacement(lua_State *L, ManagerImpl *impl, Placement &out)
 
 	double x = 0.0, y = 0.0, scale = 1.0;
 
-	if (impl->fitFn)
+	if (impl->placementValid && impl->placementWindowW == gfx->getWidth() &&
+		impl->placementWindowH == gfx->getHeight() &&
+		impl->placementCanvasW == canvasW && impl->placementCanvasH == canvasH)
+	{
+		out = impl->cachedPlacement;
+		return;
+	}
+
+	if (windowW <= 0.0 || windowH <= 0.0)
+	{
+		x = 0.0;
+		y = 0.0;
+		scale = 1.0;
+	}
+	else if (impl->fitFn)
 	{
 		int base = lua_gettop(L);
 		impl->fitFn->push(L);
@@ -664,6 +703,12 @@ void computePlacement(lua_State *L, ManagerImpl *impl, Placement &out)
 	out.scale = scale;
 	out.width = canvasW * scale;
 	out.height = canvasH * scale;
+	impl->cachedPlacement = out;
+	impl->placementWindowW = gfx->getWidth();
+	impl->placementWindowH = gfx->getHeight();
+	impl->placementCanvasW = canvasW;
+	impl->placementCanvasH = canvasH;
+	impl->placementValid = true;
 }
 
 void presentMain(lua_State *L, ManagerImpl *impl, int managerSelfIdx, Placement &placementOut)
@@ -897,7 +942,8 @@ void renderScreenToCanvas(lua_State *L, ManagerImpl *impl, Reference *screen, gr
 	}
 }
 
-void callTransitionHook(lua_State *L, ManagerImpl *impl, const char *hook, bool optional, const std::function<void(lua_State *, int &)> &pushArgs)
+template <typename PushArgs>
+void callTransitionHook(lua_State *L, ManagerImpl *impl, const char *hook, bool optional, PushArgs &&pushArgs)
 {
 	int base = lua_gettop(L);
 	impl->transition->push(L);
@@ -939,8 +985,13 @@ void runDeferredBestEffort(lua_State *L, ManagerImpl *impl, std::vector<Deferred
 		{
 			callScreenHook(L, item.screen.get(), item.hook);
 		}
+		catch (const std::exception &e)
+		{
+			debugLog(DebugLogLevel::Warn, std::string("screen hook failed during deferred cleanup: ") + e.what());
+		}
 		catch (...)
 		{
+			debugLog(DebugLogLevel::Warn, "screen hook failed during deferred cleanup");
 		}
 	}
 }
@@ -1059,48 +1110,104 @@ void pushTransition(lua_State *L, ManagerImpl *impl, const std::string &operatio
 void immediatePush(lua_State *L, ManagerImpl *impl, std::unique_ptr<Reference> screen)
 {
 	BusyGuard guard(impl);
-	if (!impl->screens.empty())
+	bool hadBelow = !impl->screens.empty();
+	if (hadBelow)
 		callScreenHook(L, impl->screens.back().get(), "suspend");
 	impl->screens.push_back(std::move(screen));
-	callScreenHook(L, impl->screens.back().get(), "enter");
+	try
+	{
+		callScreenHook(L, impl->screens.back().get(), "enter");
+	}
+	catch (...)
+	{
+		impl->screens.pop_back();
+		if (hadBelow)
+		{
+			try { callScreenHook(L, impl->screens.back().get(), "resume"); }
+			catch (...) { debugLog(DebugLogLevel::Warn, "screen resume failed while rolling back push"); }
+		}
+		throw;
+	}
 }
 
 std::unique_ptr<Reference> immediatePop(lua_State *L, ManagerImpl *impl)
 {
-	std::unique_ptr<Reference> removed;
+	BusyGuard guard(impl);
+	callScreenHook(L, impl->screens.back().get(), "exit");
+	std::unique_ptr<Reference> removed = std::move(impl->screens.back());
+	impl->screens.pop_back();
+	if (!impl->screens.empty())
 	{
-		BusyGuard guard(impl);
-		callScreenHook(L, impl->screens.back().get(), "exit");
-		removed = std::move(impl->screens.back());
-		impl->screens.pop_back();
-		if (!impl->screens.empty())
+		try
+		{
 			callScreenHook(L, impl->screens.back().get(), "resume");
+		}
+		catch (...)
+		{
+			impl->screens.push_back(std::move(removed));
+			try { callScreenHook(L, impl->screens.back().get(), "suspend"); }
+			catch (...) { debugLog(DebugLogLevel::Warn, "screen suspend failed while rolling back pop"); }
+			throw;
+		}
 	}
 	return removed;
 }
 
 void immediateReplace(lua_State *L, ManagerImpl *impl, std::unique_ptr<Reference> screen)
 {
+	BusyGuard guard(impl);
+	std::unique_ptr<Reference> old;
+	if (!impl->screens.empty())
 	{
-		BusyGuard guard(impl);
-		if (!impl->screens.empty())
-			callScreenHook(L, impl->screens.back().get(), "exit");
-		if (impl->screens.empty())
-			impl->screens.push_back(std::move(screen));
-		else
-			impl->screens.back() = std::move(screen);
+		callScreenHook(L, impl->screens.back().get(), "exit");
+		old = std::move(impl->screens.back());
+		impl->screens.back() = std::move(screen);
+	}
+	else
+		impl->screens.push_back(std::move(screen));
+	try
+	{
 		callScreenHook(L, impl->screens.back().get(), "enter");
+	}
+	catch (...)
+	{
+		impl->screens.back() = std::move(old);
+		if (impl->screens.back())
+		{
+			try { callScreenHook(L, impl->screens.back().get(), "enter"); }
+			catch (...) { debugLog(DebugLogLevel::Warn, "screen enter failed while rolling back replace"); }
+		}
+		else
+			impl->screens.pop_back();
+		throw;
 	}
 }
 
 void immediateSwitch(lua_State *L, ManagerImpl *impl, std::unique_ptr<Reference> screen)
 {
 	BusyGuard guard(impl);
-	for (auto it = impl->screens.rbegin(); it != impl->screens.rend(); ++it)
-		callScreenHook(L, it->get(), "exit");
-	impl->screens.clear();
+	std::vector<std::unique_ptr<Reference>> old;
+	while (!impl->screens.empty())
+	{
+		callScreenHook(L, impl->screens.back().get(), "exit");
+		old.insert(old.begin(), std::move(impl->screens.back()));
+		impl->screens.pop_back();
+	}
 	impl->screens.push_back(std::move(screen));
-	callScreenHook(L, impl->screens.back().get(), "enter");
+	try
+	{
+		callScreenHook(L, impl->screens.back().get(), "enter");
+	}
+	catch (...)
+	{
+		impl->screens = std::move(old);
+		for (auto it = impl->screens.rbegin(); it != impl->screens.rend(); ++it)
+		{
+			try { callScreenHook(L, it->get(), "enter"); }
+			catch (...) { debugLog(DebugLogLevel::Warn, "screen enter failed while rolling back switch"); }
+		}
+		throw;
+	}
 }
 
 void transitionPush(lua_State *L, ManagerImpl *impl, std::unique_ptr<Reference> screen,
@@ -1414,6 +1521,10 @@ int w_getCanvas(lua_State *L)
 	int resultCount = 0;
 	luax_catchexcept(L, [&]() {
 		ManagerImpl *impl = checkManager(L, 1);
+		auto gfx = Module::getInstance<graphics::Graphics>(Module::M_GRAPHICS);
+		if (gfx == nullptr)
+			throw love::Exception("love.graphics must be created before accessing a screen manager canvas");
+		ensureManagerGraphics(impl, gfx);
 		luax_pushtype(L, impl->canvas.get());
 		resultCount = 1;
 	});
@@ -1465,6 +1576,7 @@ int w_draw(lua_State *L)
 		auto gfx = Module::getInstance<graphics::Graphics>(Module::M_GRAPHICS);
 		if (gfx == nullptr)
 			throw love::Exception("love.graphics must be created before drawing screens");
+		ensureManagerGraphics(impl, gfx);
 
 		Placement placement;
 
@@ -1529,6 +1641,12 @@ int w_draw(lua_State *L)
 
 void computeManagerPointerTransform(lua_State *L, ManagerImpl *impl, Matrix4 &out)
 {
+	auto gfx = Module::getInstance<graphics::Graphics>(Module::M_GRAPHICS);
+	if (gfx == nullptr || gfx->getWidth() <= 0 || gfx->getHeight() <= 0)
+	{
+		out = Matrix4();
+		return;
+	}
 	Placement placement;
 	computePlacement(L, impl, placement);
 	if (!(placement.scale > 0.0))
@@ -1699,6 +1817,7 @@ int w_newManager(lua_State *L)
 		}
 		lua_pop(L, 1);
 
+		impl->graphicsGeneration = graphics::Graphics::getInstanceGeneration();
 		impl->canvas.set(createCanvasTexture(impl->canvasConfig), Acquire::NORETAIN);
 
 		ManagerImpl *raw = impl.release();

@@ -68,10 +68,12 @@ struct SpriteImpl
 
 	StrongRef<graphics::Quad> quad;
 	graphics::Graphics *quadGraphics = nullptr;
+	uint64_t quadGeneration = 0;
 
 	graphics::Quad *ensureQuad(graphics::Graphics *gfx)
 	{
-		if (!quad || quadGraphics != gfx)
+		uint64_t generation = graphics::Graphics::getInstanceGeneration();
+		if (!quad || quadGraphics != gfx || quadGeneration != generation)
 		{
 			graphics::Quad::Viewport v = {
 				(double) sourceX,
@@ -84,6 +86,7 @@ struct SpriteImpl
 				throw love::Exception("Could not create quad for lovex.graphics.Sprite");
 			quad.set(created, Acquire::NORETAIN);
 			quadGraphics = gfx;
+			quadGeneration = generation;
 		}
 		return quad.get();
 	}

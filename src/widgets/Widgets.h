@@ -51,6 +51,7 @@ std::vector<std::string> listWidgets();
 std::vector<WidgetInfo> widgetInfos();
 bool hasWidget(const std::string &name);
 std::string widgetSummary(const std::string &name);
+std::string widgetArgument(const std::string &name);
 const EmbeddedFile *findEmbeddedFile(const std::string &widget, const std::string &path);
 
 } // widgets

@@ -136,8 +136,14 @@ function love.arg.parseOptions(arg)
 	while i <= argc do
 		-- Look for options.
 		local m = arg[i]:match("^%-%-(.*)")
+		local widgetValue = arg[i]:match("^%-%-widget=(.+)$")
 
-		if m and m ~= "" and love.arg.options[m] and not love.arg.options[m].set then
+		if widgetValue then
+			love.arg.optionIndices[i] = true
+			love.arg.options.widget.set = true
+			love.arg.options.widget.arg = { widgetValue }
+			i = i + 1
+		elseif m and m ~= "" and love.arg.options[m] and not love.arg.options[m].set then
 			love.arg.optionIndices[i] = true
 			i = i + love.arg.parseOption(love.arg.options[m], i+1)
 		elseif m == "" then -- handle '--' as an option

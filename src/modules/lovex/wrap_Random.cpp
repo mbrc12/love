@@ -91,16 +91,16 @@ int rngConstruct(lua_State *L)
 	if (!parseRNGFlavor(flavorName, flavor))
 		return luaL_error(L, "unknown random flavor '%s'", flavorName);
 
-	uint64_t seed;
-	if (lua_isnoneornil(L, 3))
-		seed = entropySeed();
-	else
-		seed = (uint64_t) luaL_checkinteger(L, 3);
+	bool hasSeed = !lua_isnoneornil(L, 3);
+	uint64_t seed = hasSeed ? (uint64_t) luaL_checkinteger(L, 3) : 0;
 
 	RNG *rng = nullptr;
 	try
 	{
-		rng = new RNG(flavor, seed);
+		if (hasSeed)
+			rng = new RNG(flavor, seed);
+		else
+			rng = new RNG(flavor);
 	}
 	catch (const std::exception &e)
 	{

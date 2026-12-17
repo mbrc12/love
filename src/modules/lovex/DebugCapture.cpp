@@ -376,9 +376,14 @@ void finishDebugCapture(DebugState &state, DebugCapture &capture, const std::str
 		{
 			addDebugCaptureSample(state.L, capture, &endLabel, nullptr);
 		}
+		catch (const std::exception &e)
+		{
+			// A provider failure is recorded in the sample; log unexpected failures instead of hiding them.
+			debugLog(DebugLogLevel::Warn, std::string("debug capture end sample failed: ") + e.what());
+		}
 		catch (...)
 		{
-			// A provider failure is recorded in the sample; capacity races are ignored.
+			debugLog(DebugLogLevel::Warn, "debug capture end sample failed");
 		}
 	}
 	capture.active = false;
@@ -575,11 +580,17 @@ int w_getCapture(lua_State *L)
 int w_listCaptures(lua_State *L)
 {
 	DebugState &state = getDebugState(L);
-	lua_createtable(L, (int) state.captures.size(), 0);
+	size_t count = state.captures.size() + ((state.activeCapture && state.activeCapture->active) ? 1 : 0);
+	lua_createtable(L, (int) count, 0);
 	int index = 1;
 	for (const auto &capture : state.captures)
 	{
 		pushDebugValue(L, capture->getSummary());
+		lua_rawseti(L, -2, index++);
+	}
+	if (state.activeCapture && state.activeCapture->active)
+	{
+		pushDebugValue(L, state.activeCapture->getSummary());
 		lua_rawseti(L, -2, index++);
 	}
 	return 1;

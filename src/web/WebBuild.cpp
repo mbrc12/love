@@ -6,6 +6,8 @@
 #include <cctype>
 #include <chrono>
 #include <condition_variable>
+#include <cstdio>
+#include <cstdlib>
 #include <cstdint>
 #include <ctime>
 #include <deque>
@@ -43,6 +45,42 @@ extern unsigned int love_web_game_js_len, love_web_template_len, love_web_css_le
 
 namespace {
 namespace fs = std::filesystem;
+
+bool webCliSupportsColor(FILE *stream)
+{
+    if (std::getenv("NO_COLOR") != nullptr)
+        return false;
+    if (std::getenv("CLICOLOR_FORCE") != nullptr || std::getenv("FORCE_COLOR") != nullptr)
+        return true;
+#if defined(_WIN32)
+    return _isatty(_fileno(stream)) != 0;
+#else
+    return isatty(fileno(stream)) != 0;
+#endif
+}
+
+struct WebCliPalette
+{
+    const char *reset;
+    const char *bold;
+    const char *teal;
+    const char *sage;
+    const char *sand;
+    const char *grey;
+};
+
+WebCliPalette webCliPalette(FILE *stream)
+{
+    const bool color = webCliSupportsColor(stream);
+    return {
+        color ? "\033[0m" : "",
+        color ? "\033[1m" : "",
+        color ? "\033[38;5;109m" : "",
+        color ? "\033[38;5;108m" : "",
+        color ? "\033[38;5;180m" : "",
+        color ? "\033[38;5;245m" : "",
+    };
+}
 
 void put16(std::ostream &out, uint16_t value)
 {
@@ -526,6 +564,42 @@ int buildWebGame(int argc, char **argv)
             throw std::runtime_error("game must be a directory or .love file");
         fs::path output = argc == 4 ? fs::absolute(argv[3])
             : (fs::is_directory(game) ? game / "build/web" : game.parent_path() / (game.stem().string() + "-web"));
+
+        if (fs::is_regular_file(game))
+        {
+            std::string extension = game.extension().string();
+            for (char &c : extension)
+                c = (char) std::tolower((unsigned char) c);
+            if (extension == ".lua")
+            {
+                std::error_code error;
+                fs::path outputCanonical = fs::weakly_canonical(output, error);
+                bool hasSiblings = false;
+                for (const auto &entry : fs::directory_iterator(game.parent_path(), fs::directory_options::skip_permission_denied, error))
+                {
+                    const fs::path &path = entry.path();
+                    std::string name = path.filename().string();
+                    if (name.empty() || name[0] == '.' || path == game)
+                        continue;
+                    std::error_code entryError;
+                    if (path.filename() == output.filename() &&
+                        fs::weakly_canonical(path, entryError) == outputCanonical)
+                        continue;
+                    hasSiblings = true;
+                    break;
+                }
+                if (hasSiblings)
+                {
+                    const WebCliPalette p = webCliPalette(stderr);
+                    fprintf(stderr,
+                        "%swarning:%s %s%s%s is packaged as a standalone Lua file; sibling files and assets in %s%s%s are not included. Pass %s%s%s to include them.\n",
+                        p.sand, p.reset, p.bold, game.string().c_str(), p.reset,
+                        p.sage, game.parent_path().string().c_str(), p.reset,
+                        p.teal, "the game directory", p.reset);
+                }
+            }
+        }
+
         fs::create_directories(output);
         output = fs::canonical(output);
         if (fs::is_directory(game) && output == game)

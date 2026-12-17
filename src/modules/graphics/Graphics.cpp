@@ -36,6 +36,7 @@
 
 // C++
 #include <algorithm>
+#include <atomic>
 #include <tuple>
 #include <stdlib.h>
 
@@ -43,6 +44,8 @@ namespace love
 {
 namespace graphics
 {
+
+static std::atomic<uint64_t> graphicsInstanceGeneration{0};
 
 static bool gammaCorrect = false;
 static bool lowPowerPreferred = false;
@@ -214,6 +217,11 @@ Graphics::DisplayState::DisplayState()
 	defaultSamplerState.mipmapFilter = SamplerState::MIPMAP_FILTER_LINEAR;
 }
 
+uint64_t Graphics::getInstanceGeneration()
+{
+	return graphicsInstanceGeneration.load(std::memory_order_relaxed);
+}
+
 Graphics::Graphics(const char *name)
 	: Module(M_GRAPHICS, name)
 	, backbufferSettings()
@@ -232,6 +240,7 @@ Graphics::Graphics(const char *name)
 	, defaultStorageBuffer(nullptr)
 	, cachedShaderStages()
 {
+	graphicsInstanceGeneration.fetch_add(1, std::memory_order_relaxed);
 	transformStack.reserve(16);
 	transformStack.push_back(Matrix4());
 

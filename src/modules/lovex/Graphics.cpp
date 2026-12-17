@@ -50,6 +50,7 @@ namespace
 struct NinePatchCache
 {
 	graphics::Graphics *graphics = nullptr;
+	uint64_t generation = 0;
 	StrongRef<graphics::Shader> shader;
 	StrongRef<graphics::Mesh> mesh;
 };
@@ -136,11 +137,13 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 screen_coords)
 
 void ensureCache(graphics::Graphics *gfx, NinePatchCache &cache)
 {
-	if (cache.graphics != gfx)
+	uint64_t generation = graphics::Graphics::getInstanceGeneration();
+	if (cache.graphics != gfx || cache.generation != generation)
 	{
 		cache.mesh.set(nullptr);
 		cache.shader.set(nullptr);
 		cache.graphics = gfx;
+		cache.generation = generation;
 	}
 
 	if (!cache.shader)

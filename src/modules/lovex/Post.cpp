@@ -114,6 +114,9 @@ struct ChainImpl
 	float clearColor[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 	int width = 0;
 	int height = 0;
+	graphics::Graphics *gfx = nullptr;
+	uint64_t gfxGeneration = 0;
+	int bufferCount = 0;
 	StrongRef<graphics::Texture> buffers[3];
 };
 
@@ -375,6 +378,18 @@ void sendRawUniform(graphics::Shader *shader, const char *name, const float *val
 	shader->updateUniform(info, 1);
 }
 
+void sendFloatArrayUniform(graphics::Shader *shader, const char *name, const float *values, int count, const char *context)
+{
+	const graphics::Shader::UniformInfo *info = shader->getUniformInfo(name);
+	if (info == nullptr || !info->active)
+		throw love::Exception("%s has no active uniform '%s'", context, name);
+	if (info->baseType != graphics::Shader::UNIFORM_FLOAT || info->components != 1 || info->count != count)
+		throw love::Exception("%s uniform '%s' must be a %d-element number array", context, name, count);
+	for (int i = 0; i < count; i++)
+		info->floats[i] = values[i];
+	shader->updateUniform(info, count);
+}
+
 void sendParamUniform(graphics::Shader *shader, const char *name, const Param &param, const char *context)
 {
 	float values[4] = {0.0f, 0.0f, 0.0f, 0.0f};
@@ -408,6 +423,15 @@ void sendTextureUniform(graphics::Shader *shader, const char *name, graphics::Te
 	shader->sendTextures(info, textures, 1);
 }
 
+void unbindTextureUniform(graphics::Shader *shader, const char *name, const char *context)
+{
+	const graphics::Shader::UniformInfo *info = shader->getUniformInfo(name);
+	if (info == nullptr || !info->active || info->baseType != graphics::Shader::UNIFORM_SAMPLER)
+		return;
+	graphics::Texture *textures[1] = {nullptr};
+	shader->sendTextures(info, textures, 1);
+}
+
 // Shader sources. The pipeline does not interpret colors; every shader owns its color math.
 const char *GLOW_THRESHOLD_SHADER = R"GLSL(
 extern number minLuma;
@@ -422,24 +446,21 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 screen_coords)
 
 const char *GLOW_BLUR_SHADER = R"GLSL(
 extern vec2 direction;
-extern number sigma;
+extern number support;
+extern number weights[17];
 
 vec4 effect(vec4 color, Image tex, vec2 tc, vec2 screen_coords)
 {
-	if (sigma <= 0.0)
-		return Texel(tex, tc) * color;
-
-	int support = int(min(16.0, ceil(3.0 * sigma)));
+	int radius = int(support);
 	vec4 sum = vec4(0.0);
 	float norm = 0.0;
 	for (int i = -16; i <= 16; i++)
 	{
-		if (i < -support || i > support)
+		if (i < -radius || i > radius)
 			continue;
-		float fi = float(i);
-		float coeff = exp(-0.5 * fi * fi / (sigma * sigma));
-		sum += Texel(tex, tc + direction * fi) * coeff;
-		norm += coeff;
+		float w = weights[abs(i)];
+		sum += Texel(tex, tc + direction * float(i)) * w;
+		norm += w;
 	}
 	return (sum / norm) * color;
 }
@@ -824,17 +845,38 @@ graphics::Texture *createCanvas(graphics::Graphics *gfx, int width, int height, 
 	return texture;
 }
 
+int requiredBufferCount(const ChainImpl &chain)
+{
+	for (const EffectEntry &entry : chain.effects)
+	{
+		if (entry.impl != nullptr && entry.impl->enabled && entry.impl->kind == EffectKind::Glow)
+			return 3;
+	}
+	return 2;
+}
+
 void ensureBuffers(ChainImpl &chain, graphics::Graphics *gfx, int width, int height)
 {
-	if (chain.width == width && chain.height == height && chain.buffers[0].get() != nullptr)
+	const auto &caps = gfx->getCapabilities();
+	const int maxSize = caps.limits[graphics::Graphics::LIMIT_TEXTURE_SIZE];
+	if (width <= 0 || height <= 0 || width > maxSize || height > maxSize)
+		throw love::Exception("post chain size %dx%d exceeds the graphics texture limit %d", width, height, maxSize);
+
+	int needed = requiredBufferCount(chain);
+	uint64_t generation = graphics::Graphics::getInstanceGeneration();
+	if (chain.gfx == gfx && chain.gfxGeneration == generation && chain.width == width && chain.height == height &&
+		chain.bufferCount >= needed && chain.buffers[0].get() != nullptr)
 		return;
 
 	StrongRef<graphics::Texture> created[3];
-	for (int i = 0; i < 3; i++)
+	for (int i = 0; i < needed; i++)
 		created[i].set(createCanvas(gfx, width, height, chain.format, chain.sampler), Acquire::NORETAIN);
 
 	for (int i = 0; i < 3; i++)
-		chain.buffers[i] = created[i];
+		chain.buffers[i] = i < needed ? created[i] : StrongRef<graphics::Texture>();
+	chain.bufferCount = needed;
+	chain.gfx = gfx;
+	chain.gfxGeneration = generation;
 	chain.width = width;
 	chain.height = height;
 }
@@ -852,22 +894,24 @@ void drawToTarget(graphics::Graphics *gfx, graphics::Texture *source, graphics::
 	gfx->setRenderTarget(graphics::Graphics::RenderTarget(target), 0);
 	gfx->setScissor();
 	gfx->replaceTransform(Matrix4());
-	float sx = (float) width / (float) source->getPixelWidth();
-	float sy = (float) height / (float) source->getPixelHeight();
+	float sourceW = static_cast<float>(source->getWidth());
+	float sourceH = static_cast<float>(source->getHeight());
+	if (sourceW <= 0.0f || sourceH <= 0.0f)
+		throw love::Exception("post chain source texture has invalid dimensions");
+	float sx = (float) width / sourceW;
+	float sy = (float) height / sourceH;
 	Matrix4 local(0.0f, 0.0f, 0.0f, sx, sy, 0.0f, 0.0f, 0.0f, 0.0f);
 	gfx->draw(static_cast<graphics::Drawable *>(source), local);
 }
 
 void beginShaderPass(graphics::Graphics *gfx, graphics::Shader *shader, graphics::Texture *target)
 {
-	static const float transparent[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-	clearTexture(gfx, target, transparent);
+	gfx->setShader(shader);
 	gfx->setRenderTarget(graphics::Graphics::RenderTarget(target), 0);
 	gfx->setScissor();
 	gfx->replaceTransform(Matrix4());
-	gfx->setShader(shader);
 	gfx->setColor(Colorf(1.0f, 1.0f, 1.0f, 1.0f));
-	gfx->setBlendMode(graphics::BLEND_ALPHA, graphics::BLENDALPHA_PREMULTIPLIED);
+	gfx->setBlendMode(graphics::BLEND_NONE, graphics::BLENDALPHA_PREMULTIPLIED);
 	gfx->setDepthMode(graphics::COMPARE_ALWAYS, false);
 	gfx->setStencilMode();
 	gfx->setWireframe(false);
@@ -921,6 +965,27 @@ int applyGlow(graphics::Graphics *gfx, const EffectImpl &effect, graphics::Textu
 	const Param &strength = getParam(effect, "strength");
 	float sigma = (float) strength.values[0];
 
+	// Precompute normalized Gaussian weights once per pass instead of per pixel.
+	float weights[17] = {};
+	int support = 0;
+	if (sigma > 0.0f)
+		support = std::min(16, (int) std::ceil(3.0 * sigma));
+	double norm = 1.0;
+	weights[0] = 1.0f;
+	for (int i = 1; i <= support; i++)
+	{
+		double fi = (double) i;
+		double w = std::exp(-0.5 * fi * fi / ((double) sigma * (double) sigma));
+		weights[i] = (float) w;
+		norm += 2.0 * w;
+	}
+	if (norm > 0.0)
+	{
+		for (int i = 0; i <= support; i++)
+			weights[i] = (float) (weights[i] / norm);
+	}
+	float supportRaw[1] = {(float) support};
+
 	// Threshold.
 	graphics::Shader *threshold = effect.glowThreshold.get();
 	beginShaderPass(gfx, threshold, scratchX);
@@ -931,16 +996,17 @@ int applyGlow(graphics::Graphics *gfx, const EffectImpl &effect, graphics::Textu
 	graphics::Shader *blur = effect.glowBlur.get();
 	beginShaderPass(gfx, blur, scratchY);
 	float dirX[2] = {1.0f / (float) width, 0.0f};
-	float sigmaRaw[1] = {sigma};
 	sendRawUniform(blur, "direction", dirX, 2, effect.name.c_str());
-	sendRawUniform(blur, "sigma", sigmaRaw, 1, effect.name.c_str());
+	sendRawUniform(blur, "support", supportRaw, 1, effect.name.c_str());
+	sendFloatArrayUniform(blur, "weights", weights, 17, effect.name.c_str());
 	drawToTarget(gfx, scratchX, scratchY, width, height);
 
 	// Vertical blur.
 	beginShaderPass(gfx, blur, scratchX);
 	float dirY[2] = {0.0f, 1.0f / (float) height};
 	sendRawUniform(blur, "direction", dirY, 2, effect.name.c_str());
-	sendRawUniform(blur, "sigma", sigmaRaw, 1, effect.name.c_str());
+	sendRawUniform(blur, "support", supportRaw, 1, effect.name.c_str());
+	sendFloatArrayUniform(blur, "weights", weights, 17, effect.name.c_str());
 	drawToTarget(gfx, scratchY, scratchX, width, height);
 
 	// Combine original input with the blurred threshold buffer.
@@ -948,6 +1014,7 @@ int applyGlow(graphics::Graphics *gfx, const EffectImpl &effect, graphics::Textu
 	beginShaderPass(gfx, combine, scratchY);
 	sendTextureUniform(combine, "bloom", scratchX, effect.name.c_str());
 	drawToTarget(gfx, input, scratchY, width, height);
+	unbindTextureUniform(combine, "bloom", effect.name.c_str());
 
 	return bufferY;
 }
@@ -968,7 +1035,6 @@ graphics::Texture *applyChainAndGetOutput(ChainImpl &chain, graphics::Graphics *
 		gfx->setStencilMode();
 		gfx->setWireframe(false);
 		gfx->replaceTransform(Matrix4());
-
 		clearTexture(gfx, buffers[0], chain.clearColor);
 		drawToTarget(gfx, source, buffers[0], width, height);
 
@@ -996,7 +1062,7 @@ graphics::Texture *applyChainAndGetOutput(ChainImpl &chain, graphics::Graphics *
 				default: break;
 			}
 
-			int target = (current + 1) % 3;
+			int target = (current + 1) % chain.bufferCount;
 			runSinglePass(gfx, *effect, shader, buffers[current], buffers[target], width, height);
 			current = target;
 		}

@@ -42,6 +42,7 @@ public:
 	};
 
 	RNG(Flavor flavor, uint64_t seed);
+	RNG(Flavor flavor);
 	~RNG();
 
 	void seed(uint64_t seed);

@@ -308,7 +308,7 @@ struct ImGuiContext::Impl
 	std::vector<RawEvent> queue;
 
 	SDL_Window *watchedWindow = nullptr;
-	SDL_WindowID watchedWindowID = 0;
+	std::atomic<SDL_WindowID> watchedWindowID{0};
 
 	graphics::Graphics *graphicsInstance = nullptr;
 	StrongRef<graphics::Texture> fontTexture;
@@ -334,7 +334,10 @@ struct ImGuiContext::Impl
 
 	bool belongsToWindow(Uint32 windowID) const
 	{
-		return watchedWindowID == 0 || windowID == 0 || windowID == watchedWindowID;
+		SDL_WindowID watched = watchedWindowID.load(std::memory_order_relaxed);
+		if (watched == 0)
+			return windowID == 0;
+		return windowID == 0 || windowID == watched;
 	}
 
 	void enqueue(RawEvent event)
@@ -355,8 +358,6 @@ struct ImGuiContext::Impl
 				queued.kind = RawEvent::MOUSE_POS;
 				queued.x = event.motion.x;
 				queued.y = event.motion.y;
-				clampToWindow(queued.x, queued.y);
-				windowToDPICoords(queued.x, queued.y);
 				enqueue(std::move(queued));
 				break;
 			case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -370,8 +371,6 @@ struct ImGuiContext::Impl
 				queued.kind = RawEvent::MOUSE_POS;
 				queued.x = event.button.x;
 				queued.y = event.button.y;
-				clampToWindow(queued.x, queued.y);
-				windowToDPICoords(queued.x, queued.y);
 				enqueue(std::move(queued));
 				queued = RawEvent();
 				queued.kind = RawEvent::MOUSE_BUTTON;
@@ -447,8 +446,6 @@ struct ImGuiContext::Impl
 		initial.kind = RawEvent::MOUSE_POS;
 		initial.x = mx;
 		initial.y = my;
-		clampToWindow(initial.x, initial.y);
-		windowToDPICoords(initial.x, initial.y);
 		enqueue(std::move(initial));
 	}
 
@@ -661,8 +658,14 @@ struct ImGuiContext::Impl
 			return;
 
 		ImGuiIO &io = ImGui::GetIO();
-		for (const RawEvent &event : events)
+		for (const RawEvent &queued : events)
 		{
+			RawEvent event = queued;
+			if (event.kind == RawEvent::MOUSE_POS)
+			{
+				clampToWindow(event.x, event.y);
+				windowToDPICoords(event.x, event.y);
+			}
 			switch (event.kind)
 			{
 				case RawEvent::MOUSE_POS:
@@ -701,16 +704,21 @@ struct ImGuiContext::Impl
 		if (slotIndex >= meshes.size())
 			meshes.resize(slotIndex + 1);
 
+		constexpr int MAX_IMGUI_VERTICES = 65535;
+		if (vertexCount <= 0 || vertexCount > MAX_IMGUI_VERTICES)
+			throw love::Exception("ImGui draw list has %d vertices; 16-bit indices support at most %d", vertexCount, MAX_IMGUI_VERTICES);
+
 		MeshSlot &slot = meshes[slotIndex];
 		if (slot.mesh.get() == nullptr || slot.vertexCapacity < vertexCount)
 		{
-			int capacity = std::max(vertexCount, 256);
+			int capacity = 256;
 			if (slot.vertexCapacity > 0)
-			{
-				while (capacity < vertexCount && capacity < 1 << 20)
-					capacity *= 2;
-				capacity = std::max(capacity, slot.vertexCapacity);
-			}
+				capacity = slot.vertexCapacity;
+			while (capacity < vertexCount)
+				capacity *= 2;
+			capacity = std::min(capacity, MAX_IMGUI_VERTICES);
+			if (capacity < vertexCount)
+				capacity = vertexCount;
 
 			graphics::Mesh *mesh = gfx->newMesh(graphics::Mesh::getDefaultVertexFormat(), capacity, graphics::PRIMITIVE_TRIANGLES, graphics::BUFFERDATAUSAGE_DYNAMIC);
 			if (mesh == nullptr)
@@ -738,6 +746,7 @@ struct ImGuiContext::Impl
 			return;
 
 		bool pushed = false;
+		std::vector<ImDrawIdx> adjustedScratch;
 		try
 		{
 			gfx->push(graphics::Graphics::STACK_ALL);
@@ -786,7 +795,7 @@ struct ImGuiContext::Impl
 
 				if (needsAdjust)
 				{
-					std::vector<ImDrawIdx> adjusted(list->IdxBuffer.Size, 0);
+					adjustedScratch.assign((size_t) list->IdxBuffer.Size, 0);
 					for (int c = 0; c < list->CmdBuffer.Size; c++)
 					{
 						const ImDrawCmd &cmd = list->CmdBuffer[c];
@@ -795,13 +804,15 @@ struct ImGuiContext::Impl
 						for (unsigned int i = 0; i < cmd.ElemCount; i++)
 						{
 							unsigned int source = cmd.IdxOffset + i;
-							if (source >= list->IdxBuffer.Size)
+							if (source >= (unsigned int) list->IdxBuffer.Size)
 								continue;
 							unsigned int value = (unsigned int) list->IdxBuffer[source] + cmd.VtxOffset;
-							adjusted[source] = (ImDrawIdx) std::min<unsigned int>(value, 65535u);
+							if (value > 65535u)
+								throw love::Exception("ImGui draw command exceeds the 16-bit index limit");
+							adjustedScratch[source] = (ImDrawIdx) value;
 						}
 					}
-					mesh->setVertexMap(graphics::INDEX_UINT16, adjusted.data(), adjusted.size() * sizeof(ImDrawIdx));
+					mesh->setVertexMap(graphics::INDEX_UINT16, adjustedScratch.data(), adjustedScratch.size() * sizeof(ImDrawIdx));
 				}
 				else
 				{
@@ -961,6 +972,15 @@ void ImGuiContext::beginFrame(double dt)
 	setCurrentContext();
 
 	impl->updateScreen(gfx);
+	if (impl->inputInstalled)
+	{
+		SDL_Window *window = currentSDLWindow();
+		if (window != nullptr)
+		{
+			impl->watchedWindow = window;
+			impl->watchedWindowID.store(SDL_GetWindowID(window), std::memory_order_relaxed);
+		}
+	}
 	impl->applyQueuedEvents();
 
 	ImGuiIO &io = ImGui::GetIO();

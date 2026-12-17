@@ -491,6 +491,8 @@ ActionOptions parseOptions(lua_State *L, int idx, ActionType type)
 		luaL_error(L, "threshold must be between 0 and 1");
 	if (options.releaseThreshold < 0.0 || options.releaseThreshold > 1.0)
 		luaL_error(L, "releaseThreshold must be between 0 and 1");
+	if (options.releaseThreshold > options.threshold)
+		luaL_error(L, "releaseThreshold must not be greater than threshold");
 
 	lua_getfield(L, idx, "deadzone");
 	if (!lua_isnil(L, -1)) options.deadzone = luaL_checknumber(L, -1);

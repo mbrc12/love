@@ -214,10 +214,12 @@ bool inputTextString(const char *label, std::string *str)
 	return ImGui::InputText(label, (char *) str->c_str(), str->capacity() + 1, flags, inputTextResizeCallback, &user);
 }
 
-bool inputTextMultilineString(const char *label, std::string *str, const ImVec2 &size)
+bool inputTextMultilineString(const char *label, std::string *str, const ImVec2 &size, bool readOnly = false)
 {
 	InputTextCallbackData user{str};
 	ImGuiInputTextFlags flags = ImGuiInputTextFlags_CallbackResize;
+	if (readOnly)
+		flags |= ImGuiInputTextFlags_ReadOnly;
 	return ImGui::InputTextMultiline(label, (char *) str->c_str(), str->capacity() + 1, size, flags, inputTextResizeCallback, &user);
 }
 
@@ -837,12 +839,19 @@ int w_Context_inputTextMultiline(lua_State *L)
 	const char *value = luaL_checkstring(L, 3);
 	float width = 0.0f;
 	float height = 0.0f;
+	bool readOnly = false;
 	if (!lua_isnoneornil(L, 4))
 		width = (float) checkFiniteNumber(L, 4, "inputTextMultiline width");
 	if (!lua_isnoneornil(L, 5))
 		height = (float) checkFiniteNumber(L, 5, "inputTextMultiline height");
+	if (!lua_isnoneornil(L, 6))
+	{
+		if (lua_type(L, 6) != LUA_TBOOLEAN)
+			typeError(L, 6, "boolean");
+		readOnly = lua_toboolean(L, 6) != 0;
+	}
 	std::string text(value);
-	bool changed = inputTextMultilineString(label, &text, ImVec2(width, height));
+	bool changed = inputTextMultilineString(label, &text, ImVec2(width, height), readOnly);
 	lua_pushboolean(L, changed);
 	lua_pushlstring(L, text.data(), text.size());
 	return 2;
@@ -1045,7 +1054,10 @@ int plotValues(lua_State *L, bool histogram)
 		lua_rawgeti(L, 3, i);
 		if (lua_type(L, -1) != LUA_TNUMBER)
 			luaL_error(L, "plot value %d must be a number", i);
-		values.push_back((float) lua_tonumber(L, -1));
+		double value = lua_tonumber(L, -1);
+		if (!std::isfinite(value))
+			luaL_error(L, "plot value %d must be finite", i);
+		values.push_back((float) value);
 		lua_pop(L, 1);
 	}
 

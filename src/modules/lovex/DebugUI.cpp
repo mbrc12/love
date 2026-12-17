@@ -396,11 +396,12 @@ void drawDebugWindow(lua_State *L, DebugUIState *ui)
 
 	if (ImGui::CollapsingHeader("Server"))
 	{
-		std::vector<DebugServer *> servers = state.servers;
+		std::vector<std::shared_ptr<DebugServer>> servers = state.servers;
 		if (servers.empty())
 			ImGui::TextUnformatted("No server running. Call lovex.debug.startServer() from Lua.");
-		for (DebugServer *server : servers)
+		for (const auto &serverRef : servers)
 		{
+			DebugServer *server = serverRef.get();
 			if (server == nullptr)
 				continue;
 			ImGui::Text("%s %s", server->isRunning() ? "running" : "stopped", server->getURL().c_str());

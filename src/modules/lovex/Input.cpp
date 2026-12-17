@@ -315,12 +315,12 @@ struct BindingResult
 	double strength = 0.0;
 	Vec2 vector;
 	const std::string *source = nullptr;
-	uint64_t claims[4] = {0, 0, 0, 0};
+	std::array<uint64_t, 16> claims{};
 	int claimCount = 0;
 
 	void claim(uint64_t key)
 	{
-		if (claimCount < 4)
+		if (claimCount < (int) claims.size())
 			claims[claimCount++] = key;
 	}
 };
@@ -757,6 +757,7 @@ void InputState::openGamepad(int id)
 	if (handle == nullptr)
 		return;
 	gamepadHandles[id] = handle;
+	closedGamepads.erase(id);
 
 	PadState &pad = raw.pads[id];
 	pad.connected = true;
@@ -778,6 +779,7 @@ void InputState::closeGamepad(int id)
 		gamepadHandles.erase(it);
 	}
 	raw.pads.erase(id);
+	closedGamepads.insert(id);
 }
 
 void InputState::closeAllGamepads()
@@ -836,11 +838,8 @@ void InputState::captureSDL(const SDL_Event &event)
 			queued.y = event.tfinger.y;
 			queued.dx = event.tfinger.dx;
 			queued.dy = event.tfinger.dy;
-			if (SDL_GetTouchDeviceType(event.tfinger.touchID) == SDL_TOUCH_DEVICE_DIRECT)
-			{
-				normalizedToDPICoords(queued.x, queued.y);
-				normalizedToDPICoords(queued.dx, queued.dy);
-			}
+			normalizedToDPICoords(queued.x, queued.y);
+			normalizedToDPICoords(queued.dx, queued.dy);
 			enqueue(queued);
 			break;
 		case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
@@ -924,7 +923,10 @@ void InputState::refreshActiveContexts()
 		if (!context->activeLastTick)
 		{
 			if (!context->pendingPush)
+			{
+				std::lock_guard<std::mutex> lock(queueMutex);
 				context->activationSeq = nextEventSeq;
+			}
 			context->resetRuntime();
 		}
 		context->pendingPush = false;
@@ -989,24 +991,29 @@ void InputState::applyEvent(const RawEvent &event)
 			break;
 		case RawEvent::PAD_ADDED:
 			openGamepad(event.device);
-			raw.pads[event.device].connected = true;
 			break;
 		case RawEvent::PAD_REMOVED:
 			closeGamepad(event.device);
 			break;
 		case RawEvent::PAD_DOWN:
-			raw.pads[event.device].connected = true;
-			raw.pads[event.device].buttons.insert(event.button);
-			break;
 		case RawEvent::PAD_UP:
-			raw.pads[event.device].connected = true;
-			raw.pads[event.device].buttons.erase(event.button);
-			break;
 		case RawEvent::PAD_AXIS:
-			raw.pads[event.device].connected = true;
-			if (event.axis >= 0 && event.axis < 6)
-				raw.pads[event.device].axes[event.axis] = event.value;
+		{
+			if (closedGamepads.count(event.device) != 0)
+				break;
+			auto padIt = raw.pads.find(event.device);
+			if (padIt == raw.pads.end())
+				padIt = raw.pads.emplace(event.device, PadState{}).first;
+			padIt->second.connected = true;
+			PadState &pad = padIt->second;
+			if (event.kind == RawEvent::PAD_DOWN)
+				pad.buttons.insert(event.button);
+			else if (event.kind == RawEvent::PAD_UP)
+				pad.buttons.erase(event.button);
+			else if (event.axis >= 0 && event.axis < SDL_GAMEPAD_AXIS_COUNT)
+				pad.axes[event.axis] = event.value;
 			break;
+		}
 		case RawEvent::FOCUS_LOST:
 			raw.clearKeyboard();
 			raw.clearPointer();
@@ -1033,13 +1040,35 @@ void InputState::updatePointerSnapshot()
 {
 	if (suppressedMouse)
 	{
-		previousPointerScreenX = raw.mouseX;
-		previousPointerScreenY = raw.mouseY;
+		double sx = raw.mouseX;
+		double sy = raw.mouseY;
+		std::string source = "mouse";
+		if (!raw.touches.empty())
+		{
+			const TouchPoint &touch = raw.touches.begin()->second;
+			sx = touch.x;
+			sy = touch.y;
+			source = "touch";
+		}
+		if (!pointerKnown)
+		{
+			previousPointerScreenX = sx;
+			previousPointerScreenY = sy;
+			pointerKnown = true;
+		}
+		Vec2 current = hasPointerTransform ? transformedPoint(pointerMatrix, sx, sy) : Vec2(sx, sy);
+		pointer.x = current.x;
+		pointer.y = current.y;
+		pointer.source = source;
 		pointer.dx = 0.0;
 		pointer.dy = 0.0;
 		pointer.down = false;
 		pointer.pressed = false;
 		pointer.released = false;
+		pointerScreenX = sx;
+		pointerScreenY = sy;
+		previousPointerScreenX = sx;
+		previousPointerScreenY = sy;
 		return;
 	}
 
@@ -1109,7 +1138,7 @@ InputState::Candidate InputState::evaluateAction(const ActionDef &action, const 
 					candidate.strength = result.strength;
 					candidate.source = *result.source;
 				}
-				claims.insert(claims.end(), result.claims, result.claims + result.claimCount);
+				claims.insert(claims.end(), result.claims.begin(), result.claims.begin() + result.claimCount);
 				break;
 			case ActionType::AXIS:
 				if (std::fabs(result.scalar) > std::fabs(candidate.scalar))
@@ -1117,7 +1146,7 @@ InputState::Candidate InputState::evaluateAction(const ActionDef &action, const 
 					candidate.scalar = result.scalar;
 					candidate.source = *result.source;
 				}
-				claims.insert(claims.end(), result.claims, result.claims + result.claimCount);
+				claims.insert(claims.end(), result.claims.begin(), result.claims.begin() + result.claimCount);
 				break;
 			case ActionType::VECTOR2:
 				if (result.vector.lengthSquared() > candidate.vector.lengthSquared())
@@ -1125,7 +1154,7 @@ InputState::Candidate InputState::evaluateAction(const ActionDef &action, const 
 					candidate.vector = result.vector;
 					candidate.source = *result.source;
 				}
-				claims.insert(claims.end(), result.claims, result.claims + result.claimCount);
+				claims.insert(claims.end(), result.claims.begin(), result.claims.begin() + result.claimCount);
 				break;
 		}
 	}
@@ -1133,7 +1162,7 @@ InputState::Candidate InputState::evaluateAction(const ActionDef &action, const 
 	if (action.type == ActionType::BUTTON)
 	{
 		double threshold = action.down ? action.options.releaseThreshold : action.options.threshold;
-		candidate.down = candidate.strength >= threshold;
+		candidate.down = candidate.strength > 0.0 && candidate.strength >= threshold;
 		candidate.scalar = candidate.strength;
 	}
 	else if (action.type == ActionType::AXIS)
@@ -1148,7 +1177,7 @@ InputState::Candidate InputState::evaluateAction(const ActionDef &action, const 
 			candidate.scalar = sign * std::min(1.0, (magnitude - dz) / (1.0 - dz));
 		}
 		double threshold = action.down ? action.options.releaseThreshold : action.options.threshold;
-		candidate.down = std::fabs(candidate.scalar) >= threshold;
+		candidate.down = std::fabs(candidate.scalar) > 0.0 && std::fabs(candidate.scalar) >= threshold;
 	}
 	else
 	{
@@ -1438,12 +1467,12 @@ void InputState::finalizeAction(ActionDef &action, double dt)
 			if (action.pressed || action.nextRepeatTime <= 0.0)
 				action.nextRepeatTime = action.pressTime + action.options.repeatDelay;
 			action.repeatCount = 0;
-			while (action.nextRepeatTime > 0.0 && now >= action.nextRepeatTime)
+			if (action.nextRepeatTime > 0.0 && now >= action.nextRepeatTime)
 			{
-				action.repeatCount++;
-				action.nextRepeatTime += action.options.repeatRate;
-				if (action.repeatCount > 1000)
-					break;
+				double missed = std::floor((now - action.nextRepeatTime) / action.options.repeatRate) + 1.0;
+				missed = std::max(1.0, std::min(missed, 4294967295.0));
+				action.repeatCount = (uint32_t) missed;
+				action.nextRepeatTime += missed * action.options.repeatRate;
 			}
 		}
 		else
@@ -1498,11 +1527,6 @@ void InputState::update(double dt)
 	suppressedMouse = suppressMouse;
 	suppressedKeyboard = suppressKeyboard;
 
-	if (mouseEntered)
-		raw.clearPointer();
-	if (keyboardEntered)
-		raw.clearKeyboard();
-
 	pointer.pressed = false;
 	pointer.released = false;
 
@@ -1535,8 +1559,6 @@ void InputState::update(double dt)
 				action.suppressEdgesOnce = true;
 			}
 		}
-		// Absorb the silent transition before processing this tick's remaining events.
-		evaluateActions();
 	}
 
 	previousPointerDown = pointerDown(raw);
@@ -1554,22 +1576,12 @@ void InputState::update(double dt)
 	for (const RawEvent &event : drainedEvents)
 	{
 		bool isKeyboardEvent = event.kind == RawEvent::KEY_DOWN || event.kind == RawEvent::KEY_UP;
-		if (isKeyboardEvent && suppressKeyboard)
-			continue;
-
 		bool isMouseEvent = event.kind == RawEvent::MOUSE_MOVE || event.kind == RawEvent::MOUSE_DOWN
 			|| event.kind == RawEvent::MOUSE_UP || event.kind == RawEvent::FINGER_DOWN
 			|| event.kind == RawEvent::FINGER_UP || event.kind == RawEvent::FINGER_MOVE;
-		if (isMouseEvent && suppressMouse)
+		if ((isKeyboardEvent && suppressKeyboard) || (isMouseEvent && suppressMouse))
 		{
-			// Track only the pointer baseline so the game does not see a delta jump
-			// when ImGui releases the mouse.
-			if (event.kind == RawEvent::MOUSE_MOVE || event.kind == RawEvent::MOUSE_DOWN
-				|| event.kind == RawEvent::MOUSE_UP)
-			{
-				raw.mouseX = event.x;
-				raw.mouseY = event.y;
-			}
+			applyEvent(event);
 			continue;
 		}
 

@@ -780,6 +780,9 @@ struct DebugServer::Impl
 		size_t contentLength = 0;
 		std::string method;
 		std::string target;
+		std::string hostHeader;
+		std::string originHeader;
+		std::string contentTypeHeader;
 	};
 
 	int listenFd = -1;
@@ -810,7 +813,7 @@ struct DebugServer::Impl
 		std::string body = errorJson(message);
 		std::string response = "HTTP/1.1 " + std::to_string(status) + " " + statusText(status) +
 			"\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: " +
-			std::to_string(body.size()) + "\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n" + body;
+			std::to_string(body.size()) + "\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n\r\n" + body;
 		clients[index].output = response;
 		clients[index].sent = 0;
 		clients[index].responding = true;
@@ -860,6 +863,12 @@ struct DebugServer::Impl
 					}
 					contentLength = (size_t) parsed;
 				}
+				else if (key == "host")
+					client.hostHeader = value;
+				else if (key == "origin")
+					client.originHeader = value;
+				else if (key == "content-type")
+					client.contentTypeHeader = value;
 			}
 			if (next == std::string::npos)
 				break;
@@ -870,6 +879,78 @@ struct DebugServer::Impl
 			failClient(index, 413, "request body too large");
 			return;
 		}
+
+		auto toLower = [](std::string text) {
+			std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return (char) std::tolower(c); });
+			return text;
+		};
+		std::string hostValue = toLower(client.hostHeader);
+		auto hostIsLoopback = [](const std::string &hostHeader) {
+			if (hostHeader.empty())
+				return false;
+			std::string host = hostHeader;
+			if (!host.empty() && host[0] == '[')
+			{
+				size_t end = host.find(']');
+				if (end == std::string::npos)
+					return false;
+				host = host.substr(1, end - 1);
+				if (end + 1 < hostHeader.size() && hostHeader[end + 1] == ':')
+				{
+					std::string port = hostHeader.substr(end + 2);
+					if (port.empty() || port.find_first_not_of("0123456789") != std::string::npos)
+						return false;
+				}
+				return host == "::1";
+			}
+			size_t colon = host.find(':');
+			if (colon != std::string::npos)
+			{
+				std::string port = host.substr(colon + 1);
+				if (port.empty() || port.find_first_not_of("0123456789") != std::string::npos)
+					return false;
+				host = host.substr(0, colon);
+			}
+			return host == "127.0.0.1" || host == "localhost";
+		};
+		bool isRemoteBind = host == "0.0.0.0";
+		if (!isRemoteBind && !hostIsLoopback(hostValue))
+		{
+			failClient(index, 403, "invalid Host header");
+			return;
+		}
+		if (!client.originHeader.empty())
+		{
+			std::string origin = toLower(client.originHeader);
+			std::string scheme = "http://";
+			if (origin.compare(0, scheme.size(), scheme) != 0)
+			{
+				failClient(index, 403, "cross-origin requests are not allowed");
+				return;
+			}
+			std::string originHost = origin.substr(scheme.size());
+			if (!hostIsLoopback(originHost) || originHost.find(':') == std::string::npos ||
+				originHost.substr(originHost.find(':') + 1) != std::to_string(port))
+			{
+				failClient(index, 403, "cross-origin requests are not allowed");
+				return;
+			}
+		}
+		if (client.method == "POST")
+		{
+			std::string contentType = toLower(client.contentTypeHeader);
+			if (contentType.compare(0, 16, "application/json") != 0)
+			{
+				failClient(index, 415, "POST requests must use application/json");
+				return;
+			}
+		}
+		else if (client.method != "GET")
+		{
+			failClient(index, 405, "method not allowed");
+			return;
+		}
+
 		client.bodyStart = headerEnd + 4;
 		client.contentLength = contentLength;
 		client.headersDone = true;
@@ -903,25 +984,42 @@ struct DebugServer::Impl
 				}
 				if (client.headersDone && client.input.size() >= client.bodyStart + client.contentLength)
 				{
-					std::string body = client.input.substr(client.bodyStart, client.contentLength);
+					const int clientFd = client.fd;
+					const std::string method = client.method;
+					const std::string target = client.target;
+					const std::string body = client.input.substr(client.bodyStart, client.contentLength);
 					int status = 500;
 					std::string responseBody;
 					try
 					{
-						responseBody = owner->handleRequest(client.method, client.target, body, status);
+						responseBody = owner->handleRequest(method, target, body, status);
 					}
 					catch (const std::exception &e)
 					{
 						status = exceptionStatus(e.what());
 						responseBody = errorJson(e.what());
 					}
+					if (!running)
+						return true;
+					size_t currentIndex = clients.size();
+					for (size_t i = 0; i < clients.size(); i++)
+					{
+						if (clients[i].fd == clientFd)
+						{
+							currentIndex = i;
+							break;
+						}
+					}
+					if (currentIndex == clients.size())
+						return true;
+					Client &current = clients[currentIndex];
 					std::string response = "HTTP/1.1 " + std::to_string(status) + " " + statusText(status) +
 						"\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: " +
-						std::to_string(responseBody.size()) + "\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n" + responseBody;
-					client.output = response;
-					client.sent = 0;
-					client.responding = true;
-					client.input.clear();
+						std::to_string(responseBody.size()) + "\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n\r\n" + responseBody;
+					current.output = response;
+					current.sent = 0;
+					current.responding = true;
+					current.input.clear();
 					return true;
 				}
 			}
@@ -991,9 +1089,15 @@ struct DebugServer::Impl
 		}
 		for (size_t i = 0; i < clients.size();)
 		{
+			if (!running)
+				return;
 			readClient(i);
+			if (!running || i >= clients.size())
+				return;
 			if (clients[i].responding)
 				writeClient(i);
+			if (!running || i >= clients.size())
+				return;
 			if (clients[i].closeNow)
 				closeClient(i);
 			else
@@ -1066,9 +1170,6 @@ void DebugServer::start(const std::string &hostIn, int portIn, int maxClientsIn,
 	impl->quiet = quietIn;
 	impl->running = true;
 	impl->pump();
-	DebugState &state = getDebugState(nullptr);
-	if (std::find(state.servers.begin(), state.servers.end(), this) == state.servers.end())
-		state.servers.push_back(this);
 	if (!impl->quiet)
 		debugLog(DebugLogLevel::Info, "debug server listening at " + getURL());
 #endif
@@ -1090,11 +1191,13 @@ void DebugServer::stop()
 	}
 #endif
 	DebugState &state = getDebugState(nullptr);
-	state.servers.erase(std::remove(state.servers.begin(), state.servers.end(), this), state.servers.end());
+	state.servers.erase(std::remove_if(state.servers.begin(), state.servers.end(),
+		[this](const std::shared_ptr<DebugServer> &server) { return server.get() == this; }), state.servers.end());
 }
 
 void DebugServer::update()
 {
+	auto self = shared_from_this();
 	impl->pump();
 }
 
@@ -1143,26 +1246,26 @@ constexpr uint32_t SERVER_MAGIC = 0x44424756u;
 struct ServerUser
 {
 	uint32_t magic = SERVER_MAGIC;
-	DebugServer *server = nullptr;
+	std::shared_ptr<DebugServer> *server = nullptr;
 };
 
 ServerUser *checkServer(lua_State *L, int idx)
 {
-	void *memory = lua_touserdata(L, idx);
-	if (memory == nullptr || lua_rawlen(L, idx) != sizeof(ServerUser))
+	ServerUser *user = static_cast<ServerUser *>(luaL_testudata(L, idx, "lovex.debug.Server"));
+	if (user == nullptr)
 		throw love::Exception("bad argument #%d (lovex.debug.Server expected)", idx);
-	ServerUser *user = static_cast<ServerUser *>(memory);
-	if (user->magic != SERVER_MAGIC || user->server == nullptr)
+	if (user->magic != SERVER_MAGIC || user->server == nullptr || !*user->server)
 		throw love::Exception("invalid lovex.debug.Server");
 	return user;
 }
 
 int serverGc(lua_State *L)
 {
-	ServerUser *user = static_cast<ServerUser *>(lua_touserdata(L, 1));
+	ServerUser *user = static_cast<ServerUser *>(luaL_testudata(L, 1, "lovex.debug.Server"));
 	if (user && user->magic == SERVER_MAGIC && user->server != nullptr)
 	{
-		user->server->stop();
+		if (*user->server)
+			(*user->server)->stop();
 		delete user->server;
 		user->server = nullptr;
 	}
@@ -1179,11 +1282,12 @@ int w_startServer(lua_State *L)
 		int maxClients = 8;
 		size_t maxBodyBytes = 1048576;
 		bool quiet = false;
+		bool allowRemote = false;
 		if (!lua_isnoneornil(L, 1))
 		{
 			if (!lua_istable(L, 1))
 				throw love::Exception("startServer settings must be a table");
-			static const char *allowed[] = {"host", "port", "maxClients", "maxBodyBytes", "quiet"};
+			static const char *allowed[] = {"host", "port", "maxClients", "maxBodyBytes", "quiet", "allowRemote"};
 			int table = 1;
 			lua_pushnil(L);
 			while (lua_next(L, table) != 0)
@@ -1265,21 +1369,28 @@ int w_startServer(lua_State *L)
 				quiet = lua_toboolean(L, -1) != 0;
 			}
 			lua_pop(L, 1);
+			lua_getfield(L, 1, "allowRemote");
+			if (!lua_isnil(L, -1))
+			{
+				if (lua_type(L, -1) != LUA_TBOOLEAN)
+				{
+					lua_pop(L, 1);
+					throw love::Exception("startServer allowRemote must be a boolean");
+				}
+				allowRemote = lua_toboolean(L, -1) != 0;
+			}
+			lua_pop(L, 1);
 		}
+		if (host == "0.0.0.0" && !allowRemote)
+			throw love::Exception("debug server host '0.0.0.0' requires allowRemote = true");
 
-		DebugServer *server = new DebugServer();
-		try
-		{
-			server->start(host, port, maxClients, maxBodyBytes, quiet);
-		}
-		catch (...)
-		{
-			delete server;
-			throw;
-		}
-		void *memory = lua_newuserdatauv(L, sizeof(ServerUser), 0);
-		ServerUser *user = new (memory) ServerUser();
-		user->server = server;
+		std::shared_ptr<DebugServer> server = std::make_shared<DebugServer>();
+		server->start(host, port, maxClients, maxBodyBytes, quiet);
+		DebugState &state = getDebugState(L);
+		state.servers.push_back(server);
+		ServerUser *user = static_cast<ServerUser *>(lua_newuserdatauv(L, sizeof(ServerUser), 0));
+		user->magic = SERVER_MAGIC;
+		user->server = new std::shared_ptr<DebugServer>(server);
 		luaL_setmetatable(L, "lovex.debug.Server");
 		resultCount = 1;
 	});
@@ -1290,7 +1401,7 @@ int w_Server_getURL(lua_State *L)
 {
 	int resultCount = 0;
 	luax_catchexcept(L, [&]() {
-		std::string url = checkServer(L, 1)->server->getURL();
+		std::string url = (*checkServer(L, 1)->server)->getURL();
 		lua_pushlstring(L, url.data(), url.size());
 		resultCount = 1;
 	});
@@ -1299,19 +1410,19 @@ int w_Server_getURL(lua_State *L)
 
 int w_Server_getPort(lua_State *L)
 {
-	lua_pushinteger(L, checkServer(L, 1)->server->getPort());
+	lua_pushinteger(L, (*checkServer(L, 1)->server)->getPort());
 	return 1;
 }
 
 int w_Server_isRunning(lua_State *L)
 {
-	lua_pushboolean(L, checkServer(L, 1)->server->isRunning() ? 1 : 0);
+	lua_pushboolean(L, (*checkServer(L, 1)->server)->isRunning() ? 1 : 0);
 	return 1;
 }
 
 int w_Server_stop(lua_State *L)
 {
-	checkServer(L, 1)->server->stop();
+	(*checkServer(L, 1)->server)->stop();
 	return 0;
 }
 

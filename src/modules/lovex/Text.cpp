@@ -88,6 +88,8 @@ struct LineSpan
 	std::string text;
 	int styleIndex = 0;
 	size_t characterCount = 0;
+	float x = 0.0f;
+	float width = 0.0f;
 };
 
 struct LineData
@@ -193,10 +195,9 @@ graphics::Graphics *requireGraphics(const char *message)
 
 RenderedTextImpl *checkRenderedText(lua_State *L, int idx)
 {
-	void *memory = lua_touserdata(L, idx);
-	if (memory == nullptr || lua_rawlen(L, idx) != sizeof(RenderedTextUser))
+	RenderedTextUser *user = static_cast<RenderedTextUser *>(luaL_testudata(L, idx, RENDERED_TEXT_MT));
+	if (user == nullptr)
 		throw love::Exception("bad argument #%d (lovex.text.RenderedText expected)", idx);
-	RenderedTextUser *user = static_cast<RenderedTextUser *>(memory);
 	if (user->magic != RENDERED_TEXT_MAGIC || user->impl == nullptr)
 		throw love::Exception("invalid lovex.text.RenderedText");
 	return user->impl;
@@ -213,10 +214,9 @@ int pushRenderedText(lua_State *L, RenderedTextImpl *impl)
 
 AnimatedTextImpl *checkAnimatedText(lua_State *L, int idx)
 {
-	void *memory = lua_touserdata(L, idx);
-	if (memory == nullptr || lua_rawlen(L, idx) != sizeof(AnimatedTextUser))
+	AnimatedTextUser *user = static_cast<AnimatedTextUser *>(luaL_testudata(L, idx, ANIMATED_TEXT_MT));
+	if (user == nullptr)
 		throw love::Exception("bad argument #%d (lovex.text.AnimatedText expected)", idx);
-	AnimatedTextUser *user = static_cast<AnimatedTextUser *>(memory);
 	if (user->magic != ANIMATED_TEXT_MAGIC || user->impl == nullptr)
 		throw love::Exception("invalid lovex.text.AnimatedText");
 	return user->impl;
@@ -233,11 +233,8 @@ int pushAnimatedText(lua_State *L, AnimatedTextImpl *impl)
 
 bool isRenderedTextUserdata(lua_State *L, int idx)
 {
-	void *memory = lua_touserdata(L, idx);
-	if (memory == nullptr || lua_rawlen(L, idx) != sizeof(RenderedTextUser))
-		return false;
-	RenderedTextUser *user = static_cast<RenderedTextUser *>(memory);
-	return user->magic == RENDERED_TEXT_MAGIC && user->impl != nullptr;
+	RenderedTextUser *user = static_cast<RenderedTextUser *>(luaL_testudata(L, idx, RENDERED_TEXT_MT));
+	return user != nullptr && user->magic == RENDERED_TEXT_MAGIC && user->impl != nullptr;
 }
 
 std::string utf8Prefix(const std::string &text, size_t count)
@@ -259,7 +256,7 @@ std::string utf8Prefix(const std::string &text, size_t count)
 	}
 	catch (utf8::exception &)
 	{
-		return text;
+		throw love::Exception("invalid UTF-8 in lovex.text span");
 	}
 	return text.substr(0, index);
 }
@@ -268,11 +265,13 @@ void pushCloneValue(lua_State *L, int idx, int depth)
 {
 	idx = lua_absindex(L, idx);
 	int type = lua_type(L, idx);
-	if (type != LUA_TTABLE || depth >= 32)
+	if (type != LUA_TTABLE)
 	{
 		lua_pushvalue(L, idx);
 		return;
 	}
+	if (depth >= 32)
+		throw love::Exception("lovex.text style table nesting exceeds the maximum depth of 32");
 
 	lua_newtable(L);
 	int dst = lua_gettop(L);
@@ -906,6 +905,14 @@ std::shared_ptr<RenderedTextData> buildRenderedText(lua_State *L, int spansIdx, 
 		if (functionStyle)
 		{
 			impl->hasStyleFunctions = true;
+			// Precompute each span's shaped cursor and width once at build time.
+			size_t spanStart = raw.start;
+			for (LineSpan &span : line.spans)
+			{
+				span.x = spanStart == raw.start ? 0.0f : font->getWidth(encodeSlice(cps, raw.start, spanStart));
+				span.width = span.text.empty() ? 0.0f : font->getWidth(span.text);
+				spanStart += span.characterCount;
+			}
 			std::string lineText = encodeSlice(cps, raw.start, raw.end);
 			float naturalWidth = lineText.empty() ? 0.0f : font->getWidth(lineText);
 			line.width = naturalWidth;
@@ -951,32 +958,24 @@ std::shared_ptr<RenderedTextData> buildRenderedText(lua_State *L, int spansIdx, 
 
 int renderedTextGc(lua_State *L)
 {
-	void *memory = lua_touserdata(L, 1);
-	if (memory != nullptr && lua_rawlen(L, 1) == sizeof(RenderedTextUser))
+	RenderedTextUser *user = static_cast<RenderedTextUser *>(luaL_testudata(L, 1, RENDERED_TEXT_MT));
+	if (user != nullptr && user->magic == RENDERED_TEXT_MAGIC && user->impl != nullptr)
 	{
-		RenderedTextUser *user = static_cast<RenderedTextUser *>(memory);
-		if (user->magic == RENDERED_TEXT_MAGIC && user->impl != nullptr)
-		{
-			delete user->impl;
-			user->impl = nullptr;
-			user->magic = 0;
-		}
+		delete user->impl;
+		user->impl = nullptr;
+		user->magic = 0;
 	}
 	return 0;
 }
 
 int animatedTextGc(lua_State *L)
 {
-	void *memory = lua_touserdata(L, 1);
-	if (memory != nullptr && lua_rawlen(L, 1) == sizeof(AnimatedTextUser))
+	AnimatedTextUser *user = static_cast<AnimatedTextUser *>(luaL_testudata(L, 1, ANIMATED_TEXT_MT));
+	if (user != nullptr && user->magic == ANIMATED_TEXT_MAGIC && user->impl != nullptr)
 	{
-		AnimatedTextUser *user = static_cast<AnimatedTextUser *>(memory);
-		if (user->magic == ANIMATED_TEXT_MAGIC && user->impl != nullptr)
-		{
-			delete user->impl;
-			user->impl = nullptr;
-			user->magic = 0;
-		}
+		delete user->impl;
+		user->impl = nullptr;
+		user->magic = 0;
 	}
 	return 0;
 }
@@ -1069,7 +1068,6 @@ void drawStyledSpan(lua_State *L, graphics::Graphics *gfx, const RenderedTextDat
 void drawFunctionLine(lua_State *L, graphics::Graphics *gfx, const RenderedTextData &data,
 	const LineData &line, float x, float y, size_t limit)
 {
-	float cursor = 0.0f;
 	size_t remaining = limit;
 	for (const LineSpan &span : line.spans)
 	{
@@ -1079,8 +1077,7 @@ void drawFunctionLine(lua_State *L, graphics::Graphics *gfx, const RenderedTextD
 		if (take == 0)
 			continue;
 		std::string text = take == span.characterCount ? span.text : utf8Prefix(span.text, take);
-		drawStyledSpan(L, gfx, data, span, text, x + cursor, y);
-		cursor += data.font->getWidth(text);
+		drawStyledSpan(L, gfx, data, span, text, x + span.x, y);
 		if (remaining != ALL_CHARACTERS)
 		{
 			remaining -= take;
@@ -1540,15 +1537,30 @@ int styleShakeDraw(lua_State *L)
 		double speed = lua_tonumber(L, lua_upvalueindex(2));
 		double seed = lua_tonumber(L, lua_upvalueindex(3));
 		double time = love::timer::Timer::getTime();
-		double tick = floor(time * speed);
-		auto hash = [](double value) {
-			double s = std::sin(value * 12.9898 + 78.233) * 43758.5453;
-			return s - floor(s);
+		uint32_t tick = 0;
+		if (speed > 0.0)
+		{
+			double ticks = floor(time * speed);
+			ticks = fmod(ticks, 4294967296.0);
+			if (ticks < 0.0)
+				ticks += 4294967296.0;
+			tick = (uint32_t) ticks;
+		}
+		uint32_t seedBits = (uint32_t) (int64_t) seed;
+		auto hash = [](uint32_t value) {
+			value ^= value >> 16;
+			value *= 0x7feb352du;
+			value ^= value >> 15;
+			value *= 0x846ca68bu;
+			value ^= value >> 16;
+			return (double) value / 4294967296.0;
 		};
 
 		drawPerGlyphStyle(gfx, text, x, y, [&](size_t index, float, double &dx, double &dy) {
-			dx = (hash(seed + (double) index * 17.0 + tick * 131.0) * 2.0 - 1.0) * amplitude;
-			dy = (hash(seed + (double) index * 31.0 + tick * 173.0 + 7.0) * 2.0 - 1.0) * amplitude;
+			uint32_t hx = seedBits ^ ((uint32_t) index * 2654435761u) ^ (tick * 2246822519u);
+			uint32_t hy = (seedBits + 0x9e3779b9u) ^ ((uint32_t) index * 40503u) ^ (tick * 3266489917u);
+			dx = (hash(hx) * 2.0 - 1.0) * amplitude;
+			dy = (hash(hy) * 2.0 - 1.0) * amplitude;
 		});
 	});
 	return 0;

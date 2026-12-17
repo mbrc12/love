@@ -527,9 +527,60 @@ int findLuaFrameDown(lua_State *L, int startLevel, int minLevel)
 }
 
 void replHook(lua_State *L, lua_Debug *ar);
+void restoreReplHook(lua_State *L)
+{
+	DebugReplState *repl = getDebugReplState();
+	lua_sethook(L, repl && repl->hasSavedHook ? repl->previousHook : nullptr,
+		repl && repl->hasSavedHook ? repl->previousHookMask : 0,
+		repl && repl->hasSavedHook ? repl->previousHookCount : 0);
+	if (repl)
+	{
+		repl->hookInstalled = false;
+		repl->hasSavedHook = false;
+		repl->previousHook = nullptr;
+		repl->previousHookMask = 0;
+		repl->previousHookCount = 0;
+	}
+}
 void installReplHook(lua_State *L)
 {
+	DebugReplState *repl = getDebugReplState();
+	if (repl != nullptr && !repl->hasSavedHook)
+	{
+		lua_Hook existing = lua_gethook(L);
+		if (existing != replHook)
+		{
+			repl->previousHook = existing;
+			repl->previousHookMask = lua_gethookmask(L);
+			repl->previousHookCount = lua_gethookcount(L);
+			repl->hasSavedHook = true;
+		}
+	}
 	lua_sethook(L, replHook, LUA_MASKLINE, 0);
+	if (repl)
+		repl->hookInstalled = true;
+}
+void requestQuitFromLua(lua_State *L)
+{
+	int base = lua_gettop(L);
+	if (!lua_checkstack(L, 6))
+		return;
+	lua_getglobal(L, "love");
+	if (lua_istable(L, -1))
+	{
+		lua_getfield(L, -1, "event");
+		if (lua_istable(L, -1))
+		{
+			lua_getfield(L, -1, "quit");
+			if (lua_isfunction(L, -1))
+				lua_pcall(L, 0, 0, 0);
+			else
+				lua_pop(L, 1);
+		}
+		else
+			lua_pop(L, 1);
+	}
+	lua_settop(L, base);
 }
 
 void commandLoop(lua_State *L, int baseLevel, int inspectLevel, const std::string &reason)
@@ -559,7 +610,10 @@ void commandLoop(lua_State *L, int baseLevel, int inspectLevel, const std::strin
 		if (!readLine(L, "lovex.debug> ", input))
 		{
 			fflush(stdout);
-			std::exit(0);
+			requestQuitFromLua(L);
+			nextStepMode = "none";
+			resume = true;
+			continue;
 		}
 		std::string line = trim(input);
 		if (line.empty())
@@ -588,7 +642,9 @@ void commandLoop(lua_State *L, int baseLevel, int inspectLevel, const std::strin
 		else if (command == "q" || command == "quit")
 		{
 			fflush(stdout);
-			std::exit(0);
+			requestQuitFromLua(L);
+			nextStepMode = "none";
+			resume = true;
 		}
 		else if (command == "s" || command == "step")
 		{
@@ -716,15 +772,9 @@ void commandLoop(lua_State *L, int baseLevel, int inspectLevel, const std::strin
 
 	repl->stepMode = nextStepMode;
 	if (nextStepMode != "none")
-	{
-		repl->hookInstalled = true;
 		installReplHook(L);
-	}
 	else
-	{
-		repl->hookInstalled = false;
-		lua_sethook(L, nullptr, 0, 0);
-	}
+		restoreReplHook(L);
 	(void) state;
 }
 
@@ -898,8 +948,7 @@ int w_REPL_disable(lua_State *L)
 		repl->enabled = false;
 		if (!repl->active && repl->hookInstalled)
 		{
-			lua_sethook(L, nullptr, 0, 0);
-			repl->hookInstalled = false;
+			restoreReplHook(L);
 			repl->stepMode = "none";
 		}
 	}

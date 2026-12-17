@@ -267,9 +267,10 @@ static DoneAction runlove(int argc, char **argv, int &retval, love::Variant &res
 	{
 		if (strcmp(argv[i], "--widget") == 0)
 		{
-			if (i + 1 < argc)
+			if (i + 1 < argc && argv[i + 1][0] != '-')
 			{
 				widgetName = argv[i + 1];
+				i++;
 			}
 			else
 			{
@@ -277,6 +278,18 @@ static DoneAction runlove(int argc, char **argv, int &retval, love::Variant &res
 				retval = 0;
 				return DONE_QUIT;
 			}
+			break;
+		}
+		if (strncmp(argv[i], "--widget=", 9) == 0)
+		{
+			const char *value = argv[i] + 9;
+			if (value[0] == '\0')
+			{
+				printWidgetCatalog();
+				retval = 0;
+				return DONE_QUIT;
+			}
+			widgetName = value;
 			break;
 		}
 	}

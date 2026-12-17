@@ -67,6 +67,8 @@ void Camera::invalidateMatrix() const
 
 void Camera::setX(double value)
 {
+	if (!finiteNumber(value))
+		throw love::Exception("Camera x must be finite");
 	x = value;
 	invalidateMatrix();
 	clamp();
@@ -74,6 +76,8 @@ void Camera::setX(double value)
 
 void Camera::setY(double value)
 {
+	if (!finiteNumber(value))
+		throw love::Exception("Camera y must be finite");
 	y = value;
 	invalidateMatrix();
 	clamp();
@@ -81,6 +85,8 @@ void Camera::setY(double value)
 
 void Camera::setPosition(double x_, double y_)
 {
+	if (!finiteNumber(x_) || !finiteNumber(y_))
+		throw love::Exception("Camera position must be finite");
 	x = x_;
 	y = y_;
 	invalidateMatrix();
@@ -111,8 +117,8 @@ void Camera::setRotation(double value)
 
 void Camera::setLimits(double left, double top, double right, double bottom)
 {
-	if (std::isnan(left) || std::isnan(top) || std::isnan(right) || std::isnan(bottom))
-		throw love::Exception("Camera limits must not be NaN");
+	if (!finiteNumber(left) || !finiteNumber(top) || !finiteNumber(right) || !finiteNumber(bottom))
+		throw love::Exception("Camera limits must be finite");
 	if (left > right || top > bottom)
 		throw love::Exception("Camera limits must satisfy left <= right and top <= bottom");
 
@@ -181,8 +187,6 @@ void Camera::clamp()
 		y = (limitTop + limitBottom) * 0.5 - (minDy + maxDy) * 0.5;
 	else
 		y = clampValue(y, lowY, highY);
-
-	invalidateMatrix();
 }
 
 Vector2 Camera::worldToViewport(double wx, double wy) const
@@ -253,7 +257,8 @@ Viewport::Viewport(int width_, int height_, int msaa_, PixelFormat format_, Came
 		throw love::Exception("Viewport MSAA must be non-negative");
 
 	camera.set(new Camera(this), Acquire::NORETAIN);
-	createCanvas();
+	graphicsGeneration = graphics::Graphics::getInstanceGeneration();
+	canvas.set(createCanvas(), Acquire::NORETAIN);
 }
 
 Viewport::~Viewport()
@@ -266,15 +271,31 @@ void Viewport::setSize(int width_, int height_)
 {
 	if (width_ <= 0 || height_ <= 0)
 		throw love::Exception("Viewport width and height must be positive");
+	if (activeCount > 0)
+		throw love::Exception("Viewport:setSize cannot be called while the viewport is active");
 
+	int oldW = width;
+	int oldH = height;
 	width = width_;
 	height = height_;
-	createCanvas();
+	graphics::Texture *newCanvas = nullptr;
+	try
+	{
+		newCanvas = createCanvas();
+	}
+	catch (...)
+	{
+		width = oldW;
+		height = oldH;
+		throw;
+	}
+	canvas.set(newCanvas, Acquire::NORETAIN);
+	graphicsGeneration = graphics::Graphics::getInstanceGeneration();
 	camera->invalidateMatrix();
 	camera->clamp();
 }
 
-void Viewport::createCanvas()
+graphics::Texture *Viewport::createCanvas() const
 {
 	auto gfx = Module::getInstance<graphics::Graphics>(Module::M_GRAPHICS);
 	if (gfx == nullptr)
@@ -288,7 +309,21 @@ void Viewport::createCanvas()
 	settings.msaa = msaa;
 	settings.dpiScale = 1.0f;
 
-	canvas.set(gfx->newTexture(settings), Acquire::NORETAIN);
+	graphics::Texture *texture = gfx->newTexture(settings);
+	if (texture == nullptr)
+		throw love::Exception("Could not create a Viewport canvas");
+	return texture;
+}
+
+void Viewport::ensureGraphics(graphics::Graphics *gfx)
+{
+	uint64_t generation = graphics::Graphics::getInstanceGeneration();
+	if (canvas && graphicsGeneration == generation)
+		return;
+	if (activeCount > 0)
+		throw love::Exception("Viewport canvas cannot be recreated while the viewport is active");
+	canvas.set(createCanvas(), Acquire::NORETAIN);
+	graphicsGeneration = generation;
 }
 
 
@@ -372,6 +407,7 @@ void pushActiveViewport(lua_State *L, Viewport *viewport)
 	auto gfx = Module::getInstance<graphics::Graphics>(Module::M_GRAPHICS);
 	if (gfx == nullptr)
 		throw love::Exception("love.graphics must be created before pushing a viewport");
+	viewport->ensureGraphics(gfx);
 
 	bool gfxPushed = false;
 	bool entryAdded = false;
@@ -382,6 +418,7 @@ void pushActiveViewport(lua_State *L, Viewport *viewport)
 
 		state->stack.push_back({ StrongRef<Viewport>(viewport), gfx->getStackDepth() });
 		entryAdded = true;
+		viewport->addActive();
 
 		gfx->setRenderTarget(graphics::Graphics::RenderTarget(viewport->getCanvas()), 0);
 		gfx->replaceTransform(viewport->getCamera()->getMatrix());
@@ -389,7 +426,10 @@ void pushActiveViewport(lua_State *L, Viewport *viewport)
 	catch (...)
 	{
 		if (entryAdded)
+		{
+			state->stack.back().viewport->removeActive();
 			state->stack.pop_back();
+		}
 		if (gfxPushed)
 			gfx->pop();
 		throw;
@@ -413,6 +453,7 @@ void popActiveViewport(lua_State *L, Viewport *viewport)
 		throw love::Exception("cannot pop viewport: graphics stack was changed while the viewport was active");
 
 	gfx->pop();
+	state->stack.back().viewport->removeActive();
 	state->stack.pop_back();
 }
 
@@ -427,8 +468,12 @@ void truncateActiveViewportStack(lua_State *L, size_t depth)
 	ViewportStack *state = findViewportStack(L);
 	if (state == nullptr)
 		return;
-	if (state->stack.size() > depth)
-		state->stack.resize(depth);
+	while (state->stack.size() > depth)
+	{
+		if (state->stack.back().viewport)
+			state->stack.back().viewport->removeActive();
+		state->stack.pop_back();
+	}
 }
 
 } // lovex

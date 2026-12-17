@@ -119,13 +119,16 @@ public:
 	CameraMode getCameraMode() const { return cameraMode; }
 
 	void setSize(int width, int height);
+	void ensureGraphics(graphics::Graphics *gfx);
+	void addActive() { activeCount++; }
+	void removeActive() { if (activeCount > 0) activeCount--; }
 
 	Camera *getCamera() const { return camera.get(); }
 	graphics::Texture *getCanvas() const { return canvas.get(); }
 
 private:
 
-	void createCanvas();
+	graphics::Texture *createCanvas() const;
 
 	int width;
 	int height;
@@ -135,6 +138,8 @@ private:
 
 	StrongRef<Camera> camera;
 	StrongRef<graphics::Texture> canvas;
+	int activeCount = 0;
+	uint64_t graphicsGeneration = 0;
 };
 
 void initViewportState(lua_State *L);

@@ -63,6 +63,21 @@ class LuaRef
 {
 public:
 
+	LuaRef() = default;
+	LuaRef(const LuaRef &) = delete;
+	LuaRef &operator=(const LuaRef &) = delete;
+	LuaRef(LuaRef &&other) noexcept : ref(other.ref) { other.ref = nullptr; }
+	LuaRef &operator=(LuaRef &&other) noexcept
+	{
+		if (this != &other)
+		{
+			clear();
+			ref = other.ref;
+			other.ref = nullptr;
+		}
+		return *this;
+	}
+
 	~LuaRef();
 
 	// Pushes the cached value, building it with the given function on first use.

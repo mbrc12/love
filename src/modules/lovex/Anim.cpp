@@ -66,15 +66,18 @@ struct ClipImpl
 
 	std::vector<StrongRef<graphics::Quad>> quads;
 	graphics::Graphics *quadGraphics = nullptr;
+	uint64_t quadGeneration = 0;
 
 	graphics::Quad *ensureQuad(graphics::Graphics *gfx, int gridIndex)
 	{
 		size_t count = (size_t) nx * (size_t) ny;
-		if (quadGraphics != gfx || quads.size() != count)
+		uint64_t generation = graphics::Graphics::getInstanceGeneration();
+		if (quadGraphics != gfx || quadGeneration != generation || quads.size() != count)
 		{
 			quads.clear();
 			quads.resize(count);
 			quadGraphics = gfx;
+			quadGeneration = generation;
 		}
 		StrongRef<graphics::Quad> &entry = quads[(size_t) gridIndex];
 		if (!entry)

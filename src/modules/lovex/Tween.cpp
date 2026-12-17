@@ -41,21 +41,21 @@ double quadInOut(double t)
 }
 
 double cubicIn(double t) { return t * t * t; }
-double cubicOut(double t) { return 1.0 - std::pow(1.0 - t, 3.0); }
+double cubicOut(double t) { double u = 1.0 - t; return 1.0 - u * u * u; }
 double cubicInOut(double t)
 {
 	return t < 0.5 ? 4.0 * t * t * t : 1.0 - std::pow(-2.0 * t + 2.0, 3.0) / 2.0;
 }
 
 double quartIn(double t) { return t * t * t * t; }
-double quartOut(double t) { return 1.0 - std::pow(1.0 - t, 4.0); }
+double quartOut(double t) { double u = 1.0 - t; double u2 = u * u; return 1.0 - u2 * u2; }
 double quartInOut(double t)
 {
 	return t < 0.5 ? 8.0 * t * t * t * t : 1.0 - std::pow(-2.0 * t + 2.0, 4.0) / 2.0;
 }
 
 double quintIn(double t) { return t * t * t * t * t; }
-double quintOut(double t) { return 1.0 - std::pow(1.0 - t, 5.0); }
+double quintOut(double t) { double u = 1.0 - t; double u2 = u * u; return 1.0 - u2 * u2 * u; }
 double quintInOut(double t)
 {
 	return t < 0.5 ? 16.0 * t * t * t * t * t : 1.0 - std::pow(-2.0 * t + 2.0, 5.0) / 2.0;

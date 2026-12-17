@@ -19,6 +19,9 @@ local copiedUntil = 0
 local previewValid = false
 local previewError = "no texture loaded"
 local layout = { W = 1280, H = 800, px = INSPECTOR_W, py = TOOLBAR_H, pw = 860, ph = 752 }
+local pendingDt = nil
+local exportShown = ""
+local exportKey = nil
 
 local function clamp(value, low, high)
     return math.max(low, math.min(high, value))
@@ -40,20 +43,19 @@ end
 local function openTexture(path)
     cfg.builtin = false
     cfg.texture = path
-    local ok, image = pcall(love.graphics.newImage, path)
-    if ok and image then
-        local width, height = image:getDimensions()
-        width, height = math.floor(width + 0.5), math.floor(height + 0.5)
+    local width, height = preview:loadTexture(path)
+    if width and height then
         cfg.source.x, cfg.source.y, cfg.source.w, cfg.source.h = 0, 0, width, height
         cfg.offset.x, cfg.offset.y = width / 2, height / 2
     end
 end
 
 local function useDefaultSprite()
+    local _, width, height = Preview.getDefaultImage()
     cfg.builtin = true
     cfg.texture = ""
-    cfg.source = { x = 0, y = 0, w = 16, h = 16 }
-    cfg.offset = { x = 8, y = 8 }
+    cfg.source = { x = 0, y = 0, w = width, h = height }
+    cfg.offset = { x = width / 2, y = height / 2 }
 end
 
 local function labelRow(id, label, fn)
@@ -521,12 +523,23 @@ local function drawExportWindow(W, H)
         open = true,
     })
 
-    local shown = Config.serialize(cfg, includeDefaults)
+    local key = Config.signature(cfg) .. "|" .. tostring(includeDefaults)
+    if not open then
+        exportKey = nil
+        return
+    end
+    if exportKey ~= key then
+        exportShown = Config.serialize(cfg, includeDefaults)
+        exportKey = key
+    end
+    local shown = exportShown
     if open then
         local changed, include = gui:checkbox("Include defaults##export", includeDefaults)
         if changed then
             includeDefaults = include
-            shown = Config.serialize(cfg, includeDefaults)
+            exportShown = Config.serialize(cfg, includeDefaults)
+            exportKey = Config.signature(cfg) .. "|" .. tostring(includeDefaults)
+            shown = exportShown
         end
 
         if not previewValid then
@@ -534,7 +547,7 @@ local function drawExportWindow(W, H)
         end
 
         gui:setNextItemWidth(-1)
-        gui:inputTextMultiline("##exportText", shown, winW - 34, winH - 120)
+        gui:inputTextMultiline("##exportText", shown, winW - 34, winH - 120, true)
 
         gui:beginDisabled(not previewValid)
         if gui:button("Copy Lua##export") then
@@ -592,11 +605,19 @@ function love.load()
 end
 
 function love.update(dt)
-    gui:beginFrame(dt)
-    updateUI(dt)
+    pendingDt = dt
 end
 
 function love.draw()
+    local dt = pendingDt
+    pendingDt = nil
+    if not dt or dt <= 0 or dt ~= dt or dt == math.huge then
+        dt = 1 / 60
+    end
+
+    gui:beginFrame(dt)
+    updateUI(dt)
+
     local W, H = layout.W, layout.H
     local px, py, pw, ph = layout.px, layout.py, layout.pw, layout.ph
 

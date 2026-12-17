@@ -28,7 +28,7 @@ namespace love
 namespace lovex
 {
 
-class DebugServer
+class DebugServer : public std::enable_shared_from_this<DebugServer>
 {
 public:
 	DebugServer();

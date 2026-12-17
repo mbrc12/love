@@ -20,6 +20,7 @@
 
 #include "AabbWorld.h"
 #include "graphics/Graphics.h"
+#include "common/Exception.h"
 
 // STD
 #include <algorithm>
@@ -43,13 +44,31 @@ inline uint64_t cellKey(int64_t cx, int64_t cy)
 }
 
 // Cell range covered by a box, plus the cell count computed without enumerating.
+void validateBox(const Aabb &box, const char *context)
+{
+	if (!std::isfinite(box.x) || !std::isfinite(box.y) || !std::isfinite(box.w) || !std::isfinite(box.h))
+		throw love::Exception("%s AABB coordinates must be finite", context);
+	if (box.w < 0.0 || box.h < 0.0)
+		throw love::Exception("%s AABB size must be non-negative", context);
+}
+
 inline double boxCells(const Aabb &box, int cellSize, int64_t &x1, int64_t &y1, int64_t &x2, int64_t &y2)
 {
+	validateBox(box, "grid");
 	double inv = 1.0 / (double) cellSize;
-	x1 = (int64_t) std::floor(box.x * inv);
-	y1 = (int64_t) std::floor(box.y * inv);
-	x2 = (int64_t) std::floor((box.x + box.w) * inv);
-	y2 = (int64_t) std::floor((box.y + box.h) * inv);
+	double fx1 = std::floor(box.x * inv);
+	double fy1 = std::floor(box.y * inv);
+	double fx2 = std::floor((box.x + box.w) * inv);
+	double fy2 = std::floor((box.y + box.h) * inv);
+	if (fx1 < (double) INT32_MIN || fx1 > (double) INT32_MAX ||
+		fy1 < (double) INT32_MIN || fy1 > (double) INT32_MAX ||
+		fx2 < (double) INT32_MIN || fx2 > (double) INT32_MAX ||
+		fy2 < (double) INT32_MIN || fy2 > (double) INT32_MAX)
+		throw love::Exception("AABB coordinates exceed the grid range");
+	x1 = (int64_t) fx1;
+	y1 = (int64_t) fy1;
+	x2 = (int64_t) fx2;
+	y2 = (int64_t) fy2;
 	if (x2 < x1) x2 = x1;
 	if (y2 < y1) y2 = y1;
 	return (double) (x2 - x1 + 1) * (double) (y2 - y1 + 1);
@@ -105,6 +124,7 @@ void Body::destroy()
 
 void Body::setBox(const Aabb &newBox)
 {
+	validateBox(newBox, "Body");
 	box = newBox;
 	if (World *w = world.get())
 		w->reindex(this);
@@ -112,10 +132,25 @@ void Body::setBox(const Aabb &newBox)
 
 void Body::setPosition(double x, double y)
 {
+	if (!std::isfinite(x) || !std::isfinite(y))
+		throw love::Exception("Body position must be finite");
+	double oldX = box.x;
+	double oldY = box.y;
 	box.x = x;
 	box.y = y;
 	if (World *w = world.get())
-		w->reindex(this);
+	{
+		try
+		{
+			w->reindex(this);
+		}
+		catch (...)
+		{
+			box.x = oldX;
+			box.y = oldY;
+			throw;
+		}
+	}
 }
 
 void Body::setUserdata(lua_State *L, int idx)
@@ -154,6 +189,7 @@ World::~World()
 
 Body *World::newBody(const Aabb &box, uint32_t layer, uint32_t mask, bool enabled)
 {
+	validateBox(box, "newBody");
 	Body *body = new Body(this, box, layer, mask, enabled);
 	body->serial = nextSerial++;
 	attach(body);
@@ -817,6 +853,15 @@ World::MoveResult World::move(Body *body, double dx, double dy, bool slide)
 					continue;
 				if ((body->mask & other->layer) == 0 || (other->mask & body->layer) == 0)
 					continue;
+				if (body->box.overlaps(other->box))
+				{
+					double bx = body->box.x + body->box.w * 0.5;
+					double by = body->box.y + body->box.h * 0.5;
+					double ox = other->box.x + other->box.w * 0.5;
+					double oy = other->box.y + other->box.h * 0.5;
+					if (remX * (ox - bx) + remY * (oy - by) <= 0.0)
+						continue;
+				}
 				double t, nx, ny;
 				if (!aabbSweep(body->box, other->box, remX, remY, t, nx, ny))
 					continue;
@@ -998,7 +1043,12 @@ bool World::raycast(double ox, double oy, double dx, double dy, double limit, ui
 
 void World::debugDraw(graphics::Graphics *gfx, const Matrix4 *transform, const DebugDrawColors &colors)
 {
+	if (gfx == nullptr)
+		throw love::Exception("love.graphics must be created before AabbWorld:debugDraw");
 	gfx->push(graphics::Graphics::STACK_ALL);
+	bool pushed = true;
+	try
+	{
 	if (transform != nullptr)
 		gfx->applyTransform(*transform);
 	gfx->setLineWidth(1.0f);
@@ -1045,6 +1095,14 @@ void World::debugDraw(graphics::Graphics *gfx, const Matrix4 *transform, const D
 	}
 
 	gfx->pop();
+	pushed = false;
+	}
+	catch (...)
+	{
+		if (pushed)
+			gfx->pop();
+		throw;
+	}
 }
 
 } // lovex

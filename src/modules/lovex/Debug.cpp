@@ -32,6 +32,7 @@
 #include <cstdio>
 #include <cstring>
 #include <limits>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -53,7 +54,6 @@ struct SpanUser
 	uint32_t magic = SPAN_MAGIC;
 };
 
-DebugState *activeState = nullptr;
 
 SpanUser *checkSpan(lua_State *L, int idx)
 {
@@ -473,14 +473,41 @@ std::string debugLuaErrorString(lua_State *L, int idx)
 	return std::string("<") + luaL_typename(L, idx) + ">";
 }
 
+namespace
+{
+std::map<lua_State *, std::unique_ptr<DebugState>> debugStates;
+thread_local DebugState *activeDebugState = nullptr;
+
+lua_State *debugStateKey(lua_State *L)
+{
+	if (L == nullptr)
+		return nullptr;
+	lua_rawgeti(L, LUA_REGISTRYINDEX, LUA_RIDX_MAINTHREAD);
+	lua_State *key = lua_tothread(L, -1);
+	lua_pop(L, 1);
+	return key != nullptr ? key : L;
+}
+}
+
 DebugState &getDebugState(lua_State *L)
 {
-	static DebugState state;
-	if (state.L == nullptr)
-		state.L = L;
-	if (activeState == nullptr)
-		activeState = &state;
-	return state;
+	if (L != nullptr)
+	{
+		lua_State *key = debugStateKey(L);
+		auto it = debugStates.find(key);
+		if (it == debugStates.end())
+		{
+			auto state = std::make_unique<DebugState>();
+			state->L = key;
+			it = debugStates.emplace(key, std::move(state)).first;
+		}
+		activeDebugState = it->second.get();
+		return *it->second;
+	}
+	if (activeDebugState != nullptr)
+		return *activeDebugState;
+	static DebugState fallback;
+	return fallback;
 }
 
 double debugSteadySeconds()
@@ -584,10 +611,22 @@ void debugLog(DebugLogLevel level, const std::string &message, const DebugValue 
 
 void debugLogWithArgs(lua_State *L, DebugLogLevel level, int firstArg, int lastArg, const std::string *stack, bool hasStack)
 {
+	DebugState &state = getDebugState(L);
 	DebugValue data;
 	bool hasData = false;
 	std::string message = debugFormatLuaArgsForLog(L, firstArg, lastArg, &data, hasData);
-	debugLog(level, message, &data, hasData, stack, hasStack);
+	if (state.L == nullptr)
+		return;
+	DebugLogEntry entry;
+	entry.level = level;
+	entry.message = std::move(message);
+	entry.hasData = hasData;
+	if (hasData)
+		entry.data = data;
+	entry.hasStack = hasStack && stack != nullptr;
+	if (entry.hasStack)
+		entry.stack = *stack;
+	writeLogEntry(state.L, std::move(entry));
 }
 
 std::string debugTracebackString(lua_State *L, int level)
@@ -1156,8 +1195,8 @@ int w_update(lua_State *L)
 				}
 			}
 		}
-		std::vector<DebugServer *> servers = state.servers;
-		for (DebugServer *server : servers)
+		std::vector<std::shared_ptr<DebugServer>> servers = state.servers;
+		for (const auto &server : servers)
 		{
 			if (server != nullptr)
 				server->update();

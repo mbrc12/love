@@ -82,15 +82,20 @@ std::vector<std::string> listWidgets()
 {
 	std::set<std::string> names;
 	for (size_t i = 0; i < embeddedFileCount; i++)
-		names.insert(embeddedFiles[i].widget);
+	{
+		if (embeddedFiles[i].widget != nullptr && embeddedFiles[i].widget[0] != '\0')
+			names.insert(embeddedFiles[i].widget);
+	}
 	return std::vector<std::string>(names.begin(), names.end());
 }
 
 bool hasWidget(const std::string &name)
 {
+	if (name.empty())
+		return false;
 	for (size_t i = 0; i < embeddedFileCount; i++)
 	{
-		if (name == embeddedFiles[i].widget)
+		if (embeddedFiles[i].widget != nullptr && name == embeddedFiles[i].widget)
 			return true;
 	}
 	return false;

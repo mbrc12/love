@@ -90,16 +90,18 @@ bool isTostringMetamethod(lua_State *L, int idx)
 	return result;
 }
 
+int luaSafeTostring(lua_State *L)
+{
+	luaL_tolstring(L, 1, nullptr);
+	return 1;
+}
+
 std::string safeTostring(lua_State *L, int idx)
 {
 	idx = lua_absindex(L, idx);
-	lua_getglobal(L, "tostring");
-	int fn = lua_gettop(L);
-	if (!lua_isfunction(L, fn))
-	{
-		lua_pop(L, 1);
-		return "<value>";
-	}
+	if (!lua_checkstack(L, 4))
+		return "<stack overflow>";
+	lua_pushcfunction(L, luaSafeTostring);
 	lua_pushvalue(L, idx);
 	if (lua_pcall(L, 1, 1, 0) != LUA_OK)
 	{
@@ -117,26 +119,33 @@ std::string safeTostring(lua_State *L, int idx)
 	return result;
 }
 
-std::string keyToString(lua_State *L, int idx)
+std::string keyToString(lua_State *L, int idx, int maxString)
 {
 	idx = lua_absindex(L, idx);
+	std::string result;
 	switch (lua_type(L, idx))
 	{
 		case LUA_TSTRING:
 		{
 			size_t length = 0;
 			const char *text = lua_tolstring(L, idx, &length);
-			return std::string(text, length);
+			result.assign(text, length);
+			break;
 		}
 		case LUA_TNUMBER:
 			if (lua_isinteger(L, idx))
-				return std::to_string((long long) lua_tointeger(L, idx));
-			return numberToString(lua_tonumber(L, idx));
+				result = "number:" + std::to_string((long long) lua_tointeger(L, idx));
+			else
+				result = "number:" + numberToString(lua_tonumber(L, idx));
+			break;
 		case LUA_TBOOLEAN:
-			return lua_toboolean(L, idx) ? "true" : "false";
+			result = std::string("boolean:") + (lua_toboolean(L, idx) ? "true" : "false");
+			break;
 		default:
-			return safeTostring(L, idx);
+			result = "value:" + safeTostring(L, idx);
+			break;
 	}
+	return truncateString(result, maxString);
 }
 
 struct LuaConvertState
@@ -149,6 +158,8 @@ struct LuaConvertState
 DebugValue convertLuaValue(lua_State *L, int idx, LuaConvertState &state)
 {
 	idx = lua_absindex(L, idx);
+	if (!lua_checkstack(L, 6))
+		throw love::Exception("Lua stack is too full to inspect debug values");
 	int type = lua_type(L, idx);
 
 	switch (type)
@@ -218,7 +229,7 @@ DebugValue convertLuaValue(lua_State *L, int idx, LuaConvertState &state)
 					allArray = false;
 
 				pair.keyType = lua_type(L, -2);
-				pair.key = keyToString(L, -2);
+				pair.key = keyToString(L, -2, state.options.maxString);
 				pair.value = convertLuaValue(L, -1, state);
 				pairs.push_back(std::move(pair));
 				count++;
@@ -290,6 +301,25 @@ DebugValue convertLuaValue(lua_State *L, int idx, LuaConvertState &state)
 	}
 }
 
+bool parsePathIndex(const std::string &token, size_t &out)
+{
+	if (token.empty())
+		return false;
+	size_t value = 0;
+	const size_t maxValue = static_cast<size_t>(-1);
+	for (char c : token)
+	{
+		if (c < '0' || c > '9')
+			return false;
+		size_t digit = static_cast<size_t>(c - '0');
+		if (value > (maxValue - digit) / 10)
+			return false;
+		value = value * 10 + digit;
+	}
+	out = value;
+	return true;
+}
+
 const DebugValue *lookupPathValue(const DebugValue &value, const std::string &path, std::string &error)
 {
 	if (path.empty())
@@ -333,13 +363,13 @@ const DebugValue *lookupPathValue(const DebugValue &value, const std::string &pa
 					return nullptr;
 				}
 			}
-			long long index = std::stoll(token);
-			if (index < 1 || current->kind != DebugKind::Array || (size_t) index > current->array.size())
+			size_t index = 0;
+			if (!parsePathIndex(token, index) || index < 1 || current->kind != DebugKind::Array || index > current->array.size())
 			{
 				error = "path index out of range";
 				return nullptr;
 			}
-			current = &current->array[(size_t) index - 1];
+			current = &current->array[index - 1];
 			i = end + 1;
 		}
 		else
@@ -379,13 +409,13 @@ const DebugValue *lookupPathValue(const DebugValue &value, const std::string &pa
 					error = "cannot use key '" + key + "' on an array";
 					return nullptr;
 				}
-				long long index = std::stoll(key);
-				if (index < 1 || (size_t) index > current->array.size())
+				size_t index = 0;
+				if (!parsePathIndex(key, index) || index < 1 || index > current->array.size())
 				{
 					error = "path index out of range";
 					return nullptr;
 				}
-				current = &current->array[(size_t) index - 1];
+				current = &current->array[index - 1];
 			}
 			else
 			{
@@ -567,6 +597,7 @@ void DebugValue::setField(const std::string &key, DebugValue value)
 		}
 	}
 	object.emplace_back(key, std::move(value));
+	std::sort(object.begin(), object.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
 }
 
 DebugValue debugValueFromLua(lua_State *L, int idx, const DebugSerializeOptions &options)
@@ -577,6 +608,8 @@ DebugValue debugValueFromLua(lua_State *L, int idx, const DebugSerializeOptions 
 
 void pushDebugValue(lua_State *L, const DebugValue &value)
 {
+	if (!lua_checkstack(L, 4))
+		throw love::Exception("Lua stack is too full to push debug value");
 	switch (value.kind)
 	{
 		case DebugKind::Null:
@@ -781,7 +814,7 @@ std::string jsonDebugValue(const DebugValue &value)
 bool parseJsonDebugValue(const std::string &text, DebugValue &out, std::string &error)
 {
 	rapidjson::Document document;
-	document.Parse(text.data(), text.size());
+	document.Parse<rapidjson::kParseValidateEncodingFlag | rapidjson::kParseIterativeFlag>(text.data(), text.size());
 	if (document.HasParseError())
 	{
 		error = std::string("invalid JSON: ") + rapidjson::GetParseError_En(document.GetParseError());
@@ -831,6 +864,7 @@ bool parseJsonDebugValue(const std::string &text, DebugValue &out, std::string &
 					return false;
 				target.object.emplace_back(std::string(it->name.GetString(), it->name.GetStringLength()), std::move(child));
 			}
+			std::sort(target.object.begin(), target.object.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
 		}
 		return true;
 	};
@@ -860,11 +894,10 @@ bool debugValuesEqual(const DebugValue &a, const DebugValue &b)
 		case DebugKind::Object:
 			if (a.object.size() != b.object.size())
 				return false;
-			for (size_t i = 0; i < a.object.size(); i++)
+			for (const auto &entry : a.object)
 			{
-				if (a.object[i].first != b.object[i].first)
-					return false;
-				if (!debugValuesEqual(a.object[i].second, b.object[i].second))
+				const DebugValue *other = b.find(entry.first);
+				if (other == nullptr || !debugValuesEqual(entry.second, *other))
 					return false;
 			}
 			return true;

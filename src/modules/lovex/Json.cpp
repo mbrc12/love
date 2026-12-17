@@ -260,7 +260,12 @@ void pushDecodedScalar(lua_State *L, const rapidjson::Value &value)
 	}
 	else if (value.IsInt64())
 	{
-		lua_pushinteger(L, static_cast<lua_Integer>(value.GetInt64()));
+		int64_t v = value.GetInt64();
+		if (v >= static_cast<int64_t>(std::numeric_limits<lua_Integer>::min()) &&
+			v <= static_cast<int64_t>(std::numeric_limits<lua_Integer>::max()))
+			lua_pushinteger(L, static_cast<lua_Integer>(v));
+		else
+			lua_pushnumber(L, static_cast<double>(v));
 	}
 	else if (value.IsUint64())
 	{
@@ -329,8 +334,9 @@ void pushDecodedDocument(lua_State *L, const rapidjson::Value &root)
 		return;
 	}
 
-	thread_local std::vector<DecodeFrame> frames;
-	DecodeFrameScope frameScope(frames);
+	std::vector<DecodeFrame> frameStorage;
+	DecodeFrameScope frameScope(frameStorage);
+	std::vector<DecodeFrame> &frames = frameStorage;
 	frames.reserve(32);
 
 	DecodeFrame rootFrame;

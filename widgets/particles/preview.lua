@@ -20,14 +20,10 @@ local function getDefaultImage()
     end)
 
     if not ok or not image then
-        local imageData = love.image.newImageData(1, 1)
-        imageData:setPixel(0, 0, 1, 1, 1, 1)
-        image = love.graphics.newImage(imageData)
-        defaultWidth, defaultHeight = 1, 1
-    else
-        local width, height = image:getDimensions()
-        defaultWidth, defaultHeight = math.floor(width + 0.5), math.floor(height + 0.5)
+        error("particle widget default sprite asset is missing: " .. tostring(image))
     end
+    local width, height = image:getDimensions()
+    defaultWidth, defaultHeight = math.floor(width + 0.5), math.floor(height + 0.5)
 
     defaultImage = image
     return defaultImage, defaultWidth, defaultHeight
@@ -36,14 +32,16 @@ end
 function Preview.new()
     local self = setmetatable({
         image = nil,
+        ownsImage = false,
         imageKey = nil,
+        failedKey = nil,
+        appliedKey = nil,
         info = { ok = false, error = "no texture loaded" },
         system = nil,
         rebuildKey = nil,
         paused = false,
         timeScale = 1,
         error = nil,
-        lastEmissionRate = nil,
         centerX = nil,
         centerY = nil,
         background = "dark",
@@ -83,17 +81,47 @@ function Preview:syncTexture(cfg)
     if self.imageKey == key and self.info.ok then
         return true, self.info
     end
+    if self.failedKey == key and not self.info.ok then
+        return false, self.info
+    end
 
     local image, width, height, err = self:resolveTexture(cfg)
     if err then
         self.info = { ok = false, error = err }
+        self.failedKey = key
         return false, self.info
     end
 
+    if self.ownsImage and self.image and self.image ~= image and self.image.release then
+        self.image:release()
+    end
     self.image = image
+    self.ownsImage = not cfg.builtin
     self.imageKey = key
+    self.failedKey = nil
     self.info = { ok = true, width = width, height = height }
     return true, self.info
+end
+
+--- Load an explicit texture file and cache its dimensions immediately.
+function Preview:loadTexture(path)
+    local image, width, height, err = self:resolveTexture({ builtin = false, texture = path })
+    local key = "file:" .. tostring(path)
+    if err then
+        self.info = { ok = false, error = err }
+        self.failedKey = key
+        self.imageKey = nil
+        return nil, err
+    end
+    if self.ownsImage and self.image and self.image ~= image and self.image.release then
+        self.image:release()
+    end
+    self.image = image
+    self.ownsImage = true
+    self.imageKey = key
+    self.failedKey = nil
+    self.info = { ok = true, width = width, height = height }
+    return width, height
 end
 
 local function makeRebuildKey(cfg, imageKey)
@@ -133,18 +161,26 @@ end
 
 --- Apply the config to the preview. Returns valid, error.
 function Preview:apply(cfg)
+    local appliedKey = Config.signature(cfg)
+    if self.appliedKey == appliedKey and self.system then
+        return self.info.ok, self.error
+    end
+
     local okTexture, info = self:syncTexture(cfg)
     if not okTexture then
         self.error = info.error
+        self.appliedKey = appliedKey
         return false, self.error
     end
 
     local ok, err = Config.validate(cfg, info)
     if not ok then
         self.error = err
+        self.appliedKey = appliedKey
         return false, err
     end
 
+    self.appliedKey = appliedKey
     if not self.system then
         self:rebuild(cfg)
         self.error = nil
@@ -160,13 +196,6 @@ function Preview:apply(cfg)
 
     self.system:setOffset(cfg.offset.x, cfg.offset.y)
     Config.applyToSystem(self.system, cfg)
-    local oldRate = self.lastEmissionRate
-    if cfg.emissionRate > 0 and (oldRate == nil or oldRate <= 0) then
-        self.system:start()
-    elseif cfg.emissionRate <= 0 and oldRate ~= nil and oldRate > 0 then
-        self.system:stop()
-    end
-    self.lastEmissionRate = cfg.emissionRate
     self.error = nil
     return true, nil
 end
@@ -176,10 +205,7 @@ function Preview:restart(cfg)
         return
     end
     self.system:reset()
-    self.lastEmissionRate = cfg.emissionRate
-    if cfg.emissionRate > 0 then
-        self.system:start()
-    end
+    self.system:start()
     if cfg.emit > 0 then
         self.system:emit(math.floor(cfg.emit + 0.5))
     end
@@ -225,21 +251,24 @@ local function drawChecker(gx, gy, gw, gh)
     end
 end
 
-local function drawGuides(cx, cy, cfg)
+local function drawGuides(cx, cy, cfg, gx, gy, gw, gh)
     local area = cfg.areaSpread
     local guide = { 0.42, 0.62, 0.90, 0.65 }
     local faint = { 0.55, 0.60, 0.70, 0.18 }
 
     love.graphics.setLineWidth(1)
 
-    -- 32px grid aligned to the emitter origin.
+    -- 32px grid aligned to the emitter origin, bounded to the preview area.
     love.graphics.setColor(faint)
-    local left = math.floor(cx / 32) * 32
-    for x = left, cx + 12000, 32 do
-        love.graphics.line(x, -100000, x, 100000)
+    local left = math.floor(gx / 32) * 32
+    local right = gx + gw
+    local top = math.floor(gy / 32) * 32
+    local bottom = gy + gh
+    for x = left, right, 32 do
+        love.graphics.line(x, gy, x, bottom)
     end
-    for y = math.floor(cy / 32) * 32, cy + 12000, 32 do
-        love.graphics.line(-100000, y, 100000, y)
+    for y = top, bottom, 32 do
+        love.graphics.line(gx, y, right, y)
     end
 
     -- Emission area outline.
@@ -293,6 +322,7 @@ function Preview:draw(x, y, w, h, cfg)
     local cy = y + h * 0.5
     self:pushPosition(cx, cy)
 
+    love.graphics.push("all")
     if self.background == "checker" then
         drawChecker(x, y, w, h)
     else
@@ -300,12 +330,13 @@ function Preview:draw(x, y, w, h, cfg)
         love.graphics.rectangle("fill", x, y, w, h)
     end
 
-    drawGuides(cx, cy, cfg)
+    drawGuides(cx, cy, cfg, x, y, w, h)
 
     if self.system then
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.draw(self.system)
     end
+    love.graphics.pop()
 end
 
 Preview.getDefaultImage = getDefaultImage

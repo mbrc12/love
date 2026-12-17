@@ -178,7 +178,7 @@ struct DebugState
 
 	DebugReplState *repl = nullptr;
 	DebugUIState *ui = nullptr;
-	std::vector<DebugServer *> servers;
+	std::vector<std::shared_ptr<DebugServer>> servers;
 };
 
 DebugState &getDebugState(lua_State *L);

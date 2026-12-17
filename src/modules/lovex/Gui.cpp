@@ -65,6 +65,8 @@ struct FormState
 	std::map<std::string, Value> values;
 	bool open = true;
 	bool hasOpen = false;
+	bool hasRequestedOpen = false;
+	bool requestedOpen = true;
 };
 
 class SimpleGui : public Object
@@ -1136,10 +1138,16 @@ int w_Gui_form(lua_State *L)
 			}
 		}
 
-		if (settings.hasOpen && !formState.hasOpen)
+		if (settings.hasOpen)
 		{
-			formState.hasOpen = true;
-			formState.open = settings.open;
+			bool changedRequest = !formState.hasOpen || !formState.hasRequestedOpen ||
+				formState.requestedOpen != settings.open;
+			if (!formState.hasOpen)
+				formState.hasOpen = true;
+			if (changedRequest)
+				formState.open = settings.open;
+			formState.hasRequestedOpen = true;
+			formState.requestedOpen = settings.open;
 		}
 
 		gui->context->setCurrentContext();

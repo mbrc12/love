@@ -64,8 +64,10 @@ using rapidjson::Value;
 std::string optionalString(const Value &v, const char *key, const std::string &fallback)
 {
 	auto it = v.FindMember(key);
-	if (it == v.MemberEnd() || !it->value.IsString())
+	if (it == v.MemberEnd() || it->value.IsNull())
 		return fallback;
+	if (!it->value.IsString())
+		fail(std::string("Tiled field '") + key + "' must be a string");
 	return std::string(it->value.GetString(), it->value.GetStringLength());
 }
 
@@ -80,17 +82,40 @@ std::string requireString(const Value &v, const char *key, const char *what)
 double optionalNumber(const Value &v, const char *key, double fallback)
 {
 	auto it = v.FindMember(key);
-	if (it == v.MemberEnd() || !it->value.IsNumber())
+	if (it == v.MemberEnd() || it->value.IsNull())
 		return fallback;
-	return it->value.GetDouble();
+	if (!it->value.IsNumber())
+		fail(std::string("Tiled field '") + key + "' must be a number");
+	double value = it->value.GetDouble();
+	if (!std::isfinite(value))
+		fail(std::string("Tiled field '") + key + "' must be finite");
+	return value;
 }
 
 bool optionalBool(const Value &v, const char *key, bool fallback)
 {
 	auto it = v.FindMember(key);
-	if (it == v.MemberEnd())
+	if (it == v.MemberEnd() || it->value.IsNull())
 		return fallback;
-	return it->value.IsTrue();
+	if (!it->value.IsBool())
+		fail(std::string("Tiled field '") + key + "' must be a boolean");
+	return it->value.GetBool();
+}
+
+int optionalInt(const Value &v, const char *key, int fallback)
+{
+	auto it = v.FindMember(key);
+	if (it == v.MemberEnd() || it->value.IsNull())
+		return fallback;
+	if (it->value.IsInt())
+		return it->value.GetInt();
+	if (it->value.IsNumber())
+	{
+		double value = it->value.GetDouble();
+		if (std::isfinite(value) && std::floor(value) == value && value >= (double) std::numeric_limits<int>::min() && value <= (double) std::numeric_limits<int>::max())
+			return (int) value;
+	}
+	fail(std::string("Tiled field '") + key + "' must be an integer");
 }
 
 int requireInt(const Value &v, const char *key, const char *what)
@@ -447,8 +472,15 @@ TiledMap *TiledMap::load(const std::string &filename, TiledTextureCache *texture
 	const std::string baseDir = directoryOf(filename);
 
 	StrongRef<TiledMap> map(new TiledMap(), Acquire::NORETAIN);
-	map->setDimensions(requireInt(doc, "width", "Tiled map"), requireInt(doc, "height", "Tiled map"),
-		requireInt(doc, "tilewidth", "Tiled map"), requireInt(doc, "tileheight", "Tiled map"));
+	int mapWidth = requireInt(doc, "width", "Tiled map");
+	int mapHeight = requireInt(doc, "height", "Tiled map");
+	int mapTileWidth = requireInt(doc, "tilewidth", "Tiled map");
+	int mapTileHeight = requireInt(doc, "tileheight", "Tiled map");
+	if (mapWidth <= 0 || mapHeight <= 0 || mapTileWidth <= 0 || mapTileHeight <= 0)
+		fail("Tiled map dimensions and tile sizes must be positive: " + filename);
+	if ((int64_t) mapWidth * (int64_t) mapHeight > 64ll * 1024ll * 1024ll)
+		fail("Tiled map has too many tiles: " + filename);
+	map->setDimensions(mapWidth, mapHeight, mapTileWidth, mapTileHeight);
 
 	{
 		std::vector<TiledProperty> properties;
@@ -470,9 +502,11 @@ TiledMap *TiledMap::load(const std::string &filename, TiledTextureCache *texture
 			int firstgid = requireInt(raw, "firstgid", "A Tiled tileset");
 			int tilewidth = requireInt(raw, "tilewidth", "A Tiled tileset");
 			int tileheight = requireInt(raw, "tileheight", "A Tiled tileset");
-			int margin = static_cast<int>(optionalNumber(raw, "margin", 0));
-			int spacing = static_cast<int>(optionalNumber(raw, "spacing", 0));
+			int margin = optionalInt(raw, "margin", 0);
+			int spacing = optionalInt(raw, "spacing", 0);
 			std::string imagePath = requireString(raw, "image", "A Tiled tileset");
+			if (firstgid <= 0 || tilewidth <= 0 || tileheight <= 0 || margin < 0 || spacing < 0)
+				fail("Tiled tileset sizes must be positive and margin/spacing non-negative: " + name);
 
 			std::string resolvedImage = resolvePath(baseDir, imagePath);
 			graphics::Texture *texture = textureCache ? textureCache->load(resolvedImage)
@@ -481,10 +515,18 @@ TiledMap *TiledMap::load(const std::string &filename, TiledTextureCache *texture
 				fail("Could not load Tiled tileset image: " + imagePath);
 
 			StrongRef<graphics::Texture> image(texture, Acquire::NORETAIN);
-			int columns = static_cast<int>((image->getWidth() - 2 * margin + spacing) / (tilewidth + spacing));
-			int rows = static_cast<int>((image->getHeight() - 2 * margin + spacing) / (tileheight + spacing));
-			if (columns <= 0 || rows <= 0)
+			int64_t strideX = (int64_t) tilewidth + spacing;
+			int64_t strideY = (int64_t) tileheight + spacing;
+			int64_t availW = (int64_t) image->getWidth() - 2ll * margin + spacing;
+			int64_t availH = (int64_t) image->getHeight() - 2ll * margin + spacing;
+			int64_t cols64 = availW > 0 ? availW / strideX : 0;
+			int64_t rows64 = availH > 0 ? availH / strideY : 0;
+			if (cols64 <= 0 || rows64 <= 0)
 				fail("Tiled tileset image is smaller than one tile: " + imagePath);
+			if (cols64 > 65535 || rows64 > 65535 || cols64 * rows64 > 1024ll * 1024ll)
+				fail("Tiled tileset has too many tiles: " + imagePath);
+			int columns = (int) cols64;
+			int rows = (int) rows64;
 
 			StrongRef<TiledTileset> set(new TiledTileset(name, firstgid, tilewidth, tileheight,
 				columns, rows, margin, spacing, imagePath, image.get()), Acquire::NORETAIN);
@@ -624,16 +666,30 @@ TiledMap *TiledMap::load(const std::string &filename, TiledTextureCache *texture
 						object.text.valign = optionalString(text, "valign", "top");
 
 						auto colorIt = text.FindMember("color");
-						if (colorIt != text.MemberEnd() && colorIt->value.IsString())
+						if (colorIt != text.MemberEnd() && !colorIt->value.IsNull())
 						{
+							if (!colorIt->value.IsString())
+								fail("Tiled text color must be a hex string");
 							std::string hex = colorIt->value.GetString();
 							if (!hex.empty() && hex[0] == '#')
 								hex.erase(0, 1);
-							if (hex.size() == 6 || hex.size() == 8)
+							bool valid = (hex.size() == 6 || hex.size() == 8);
+							for (char c : hex)
+								if (!std::isxdigit((unsigned char) c))
+									valid = false;
+							if (!valid)
+								fail("Tiled text color must be #RRGGBB or #AARRGGBB: " + std::string(colorIt->value.GetString()));
+							uint32_t value = (uint32_t) std::strtoul(hex.c_str(), nullptr, 16);
+							if (hex.size() == 6)
+								value = (value << 8) | 0xffu;
+							else
 							{
-								object.text.hasColor = true;
-								object.text.color = static_cast<uint32_t>(strtoul(hex.c_str(), nullptr, 16));
+								uint32_t rgb = value & 0x00ffffffu;
+								uint32_t alpha = value >> 24;
+								value = (rgb << 8) | alpha;
 							}
+							object.text.hasColor = true;
+							object.text.color = value;
 						}
 					}
 
