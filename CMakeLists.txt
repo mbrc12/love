@@ -877,6 +877,8 @@ add_library(love_lovex STATIC
 	src/modules/lovex/Sprite.h
 	src/modules/lovex/Anim.cpp
 	src/modules/lovex/Anim.h
+	src/modules/lovex/Text.cpp
+	src/modules/lovex/wrap_Text.h
 	src/modules/lovex/StateMachine.cpp
 	src/modules/lovex/StateMachine.h
 	src/modules/lovex/Tween.cpp

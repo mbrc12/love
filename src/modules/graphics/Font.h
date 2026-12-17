@@ -90,6 +90,11 @@ public:
 	void printf(graphics::Graphics *gfx, const std::vector<love::font::ColoredString> &text, float wrap, AlignMode align, const Matrix4 &m, const Colorf &constantColor);
 
 	/**
+	 * Draws pre-generated glyph vertices and draw commands.
+	 **/
+	void printVertices(Graphics *gfx, const Matrix4 &t, const std::vector<DrawCommand> &drawcommands, const std::vector<GlyphVertex> &vertices);
+
+	/**
 	 * Returns the height of the font.
 	 **/
 	float getHeight() const;
