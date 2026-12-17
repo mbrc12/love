@@ -870,7 +870,7 @@ add_library(love_lovex STATIC
 	src/modules/lovex/Random.h
 	src/modules/lovex/Screen.cpp
 	src/modules/lovex/Screen.h
-	src/modules/lovex/Postprocess.cpp
+	src/modules/lovex/Post.cpp
 	src/modules/lovex/StateMachine.cpp
 	src/modules/lovex/StateMachine.h
 	src/modules/lovex/Tween.cpp

@@ -48,8 +48,8 @@ namespace lovex
 namespace
 {
 
-constexpr const char *EFFECT_MT = "lovex.postprocess.Effect";
-constexpr const char *CHAIN_MT = "lovex.postprocess.Chain";
+constexpr const char *EFFECT_MT = "lovex.post.Effect";
+constexpr const char *CHAIN_MT = "lovex.post.Chain";
 constexpr uint32_t EFFECT_MAGIC = 0x50454600u;
 constexpr uint32_t CHAIN_MAGIC = 0x50434800u;
 
@@ -127,10 +127,10 @@ EffectImpl *checkEffect(lua_State *L, int idx)
 {
 	void *memory = lua_touserdata(L, idx);
 	if (memory == nullptr || lua_rawlen(L, idx) != sizeof(EffectUser))
-		throw love::Exception("bad argument #%d (lovex.postprocess.Effect expected)", idx);
+		throw love::Exception("bad argument #%d (lovex.post.Effect expected)", idx);
 	EffectUser *user = static_cast<EffectUser *>(memory);
 	if (user->magic != EFFECT_MAGIC || user->impl == nullptr)
-		throw love::Exception("invalid lovex.postprocess.Effect");
+		throw love::Exception("invalid lovex.post.Effect");
 	return user->impl;
 }
 
@@ -138,10 +138,10 @@ ChainImpl *checkChain(lua_State *L, int idx)
 {
 	void *memory = lua_touserdata(L, idx);
 	if (memory == nullptr || lua_rawlen(L, idx) != sizeof(ChainUser))
-		throw love::Exception("bad argument #%d (lovex.postprocess.Chain expected)", idx);
+		throw love::Exception("bad argument #%d (lovex.post.Chain expected)", idx);
 	ChainUser *user = static_cast<ChainUser *>(memory);
 	if (user->magic != CHAIN_MAGIC || user->impl == nullptr)
-		throw love::Exception("invalid lovex.postprocess.Chain");
+		throw love::Exception("invalid lovex.post.Chain");
 	return user->impl;
 }
 
@@ -311,7 +311,7 @@ void addMax(Param &param, double maxValue, bool exclusiveMax)
 void parseParamsTable(lua_State *L, int idx, EffectImpl &effect)
 {
 	if (!lua_istable(L, idx))
-		throw love::Exception("postprocess effect params must be a table");
+		throw love::Exception("post effect params must be a table");
 	idx = lua_absindex(L, idx);
 
 	lua_pushnil(L);
@@ -320,7 +320,7 @@ void parseParamsTable(lua_State *L, int idx, EffectImpl &effect)
 		if (lua_type(L, -2) != LUA_TSTRING)
 		{
 			lua_pop(L, 2);
-			throw love::Exception("postprocess effect params keys must be strings");
+			throw love::Exception("post effect params keys must be strings");
 		}
 		size_t length = 0;
 		const char *key = lua_tolstring(L, -2, &length);
@@ -352,7 +352,7 @@ StrongRef<graphics::Shader> compileShader(graphics::Graphics *gfx, const char *s
 	options.debugName = name;
 	graphics::Shader *shader = gfx->newShader(stages, options);
 	if (shader == nullptr)
-		throw love::Exception("Could not create shader for lovex.postprocess effect '%s'", name);
+		throw love::Exception("Could not create shader for lovex.post effect '%s'", name);
 	StrongRef<graphics::Shader> ref(shader, Acquire::NORETAIN);
 	return ref;
 }
@@ -387,7 +387,7 @@ const Param &getParam(const EffectImpl &effect, const char *name)
 {
 	auto it = effect.paramMap.find(name);
 	if (it == effect.paramMap.end())
-		throw love::Exception("internal error: missing postprocess parameter '%s' on '%s'", name, effect.name.c_str());
+		throw love::Exception("internal error: missing post parameter '%s' on '%s'", name, effect.name.c_str());
 	return effect.params[it->second];
 }
 
@@ -532,7 +532,7 @@ vec4 effect(vec4 vertexColor, Image tex, vec2 tc, vec2 screen_coords)
 
 std::unique_ptr<EffectImpl> newGlow(lua_State *L, int paramsIdx)
 {
-	auto gfx = getGraphics("love.graphics must be created before lovex.postprocess effects");
+	auto gfx = getGraphics("love.graphics must be created before lovex.post effects");
 	auto effect = std::make_unique<EffectImpl>();
 	effect->kind = EffectKind::Glow;
 	effect->name = "glow";
@@ -545,9 +545,9 @@ std::unique_ptr<EffectImpl> newGlow(lua_State *L, int paramsIdx)
 	Param &strength = addParam(*effect, "strength", 1, strengthDefault);
 	addMin(strength, 0.0, false);
 
-	effect->glowThreshold = compileShader(gfx, GLOW_THRESHOLD_SHADER, "lovex.postprocess glow threshold");
-	effect->glowBlur = compileShader(gfx, GLOW_BLUR_SHADER, "lovex.postprocess glow blur");
-	effect->glowCombine = compileShader(gfx, GLOW_COMBINE_SHADER, "lovex.postprocess glow combine");
+	effect->glowThreshold = compileShader(gfx, GLOW_THRESHOLD_SHADER, "lovex.post glow threshold");
+	effect->glowBlur = compileShader(gfx, GLOW_BLUR_SHADER, "lovex.post glow blur");
+	effect->glowCombine = compileShader(gfx, GLOW_COMBINE_SHADER, "lovex.post glow combine");
 
 	if (!lua_isnoneornil(L, paramsIdx))
 		parseParamsTable(L, paramsIdx, *effect);
@@ -556,7 +556,7 @@ std::unique_ptr<EffectImpl> newGlow(lua_State *L, int paramsIdx)
 
 std::unique_ptr<EffectImpl> newChromaSep(lua_State *L, int paramsIdx)
 {
-	auto gfx = getGraphics("love.graphics must be created before lovex.postprocess effects");
+	auto gfx = getGraphics("love.graphics must be created before lovex.post effects");
 	auto effect = std::make_unique<EffectImpl>();
 	effect->kind = EffectKind::ChromaSep;
 	effect->name = "chromaSep";
@@ -568,7 +568,7 @@ std::unique_ptr<EffectImpl> newChromaSep(lua_State *L, int paramsIdx)
 	Param &radius = addParam(*effect, "radius", 1, radiusDefault);
 	addMin(radius, 0.0, false);
 
-	effect->chromaShader = compileShader(gfx, CHROMA_SEP_SHADER, "lovex.postprocess chromaSep");
+	effect->chromaShader = compileShader(gfx, CHROMA_SEP_SHADER, "lovex.post chromaSep");
 
 	if (!lua_isnoneornil(L, paramsIdx))
 		parseParamsTable(L, paramsIdx, *effect);
@@ -577,7 +577,7 @@ std::unique_ptr<EffectImpl> newChromaSep(lua_State *L, int paramsIdx)
 
 std::unique_ptr<EffectImpl> newScanlines(lua_State *L, int paramsIdx)
 {
-	auto gfx = getGraphics("love.graphics must be created before lovex.postprocess effects");
+	auto gfx = getGraphics("love.graphics must be created before lovex.post effects");
 	auto effect = std::make_unique<EffectImpl>();
 	effect->kind = EffectKind::Scanlines;
 	effect->name = "scanlines";
@@ -601,7 +601,7 @@ std::unique_ptr<EffectImpl> newScanlines(lua_State *L, int paramsIdx)
 	Param &color = addParam(*effect, "color", 3, colorDefault);
 	addRange(color, 0.0, false, 1.0, false);
 
-	effect->scanlinesShader = compileShader(gfx, SCANLINES_SHADER, "lovex.postprocess scanlines");
+	effect->scanlinesShader = compileShader(gfx, SCANLINES_SHADER, "lovex.post scanlines");
 
 	if (!lua_isnoneornil(L, paramsIdx))
 		parseParamsTable(L, paramsIdx, *effect);
@@ -610,7 +610,7 @@ std::unique_ptr<EffectImpl> newScanlines(lua_State *L, int paramsIdx)
 
 std::unique_ptr<EffectImpl> newPhosphor(lua_State *L, int paramsIdx)
 {
-	auto gfx = getGraphics("love.graphics must be created before lovex.postprocess effects");
+	auto gfx = getGraphics("love.graphics must be created before lovex.post effects");
 	auto effect = std::make_unique<EffectImpl>();
 	effect->kind = EffectKind::Phosphor;
 	effect->name = "phosphor";
@@ -619,7 +619,7 @@ std::unique_ptr<EffectImpl> newPhosphor(lua_State *L, int paramsIdx)
 	Param &strength = addParam(*effect, "strength", 1, strengthDefault);
 	addRange(strength, 0.0, false, 1.0, false);
 
-	effect->phosphorShader = compileShader(gfx, PHOSPHOR_SHADER, "lovex.postprocess phosphor");
+	effect->phosphorShader = compileShader(gfx, PHOSPHOR_SHADER, "lovex.post phosphor");
 
 	if (!lua_isnoneornil(L, paramsIdx))
 		parseParamsTable(L, paramsIdx, *effect);
@@ -628,7 +628,7 @@ std::unique_ptr<EffectImpl> newPhosphor(lua_State *L, int paramsIdx)
 
 std::unique_ptr<EffectImpl> newFilmGrain(lua_State *L, int paramsIdx)
 {
-	auto gfx = getGraphics("love.graphics must be created before lovex.postprocess effects");
+	auto gfx = getGraphics("love.graphics must be created before lovex.post effects");
 	auto effect = std::make_unique<EffectImpl>();
 	effect->kind = EffectKind::FilmGrain;
 	effect->name = "filmGrain";
@@ -644,7 +644,7 @@ std::unique_ptr<EffectImpl> newFilmGrain(lua_State *L, int paramsIdx)
 	double seedDefault[1] = {0.0};
 	addParam(*effect, "seed", 1, seedDefault);
 
-	effect->grainShader = compileShader(gfx, FILM_GRAIN_SHADER, "lovex.postprocess filmGrain");
+	effect->grainShader = compileShader(gfx, FILM_GRAIN_SHADER, "lovex.post filmGrain");
 
 	if (!lua_isnoneornil(L, paramsIdx))
 		parseParamsTable(L, paramsIdx, *effect);
@@ -654,7 +654,7 @@ std::unique_ptr<EffectImpl> newFilmGrain(lua_State *L, int paramsIdx)
 std::unique_ptr<EffectImpl> newCustomEffect(lua_State *L, int specIdx)
 {
 	if (!lua_istable(L, specIdx))
-		throw love::Exception("lovex.postprocess.newEffect spec must be a table");
+		throw love::Exception("lovex.post.newEffect spec must be a table");
 	specIdx = lua_absindex(L, specIdx);
 
 	static const char *allowed[] = {"name", "shader", "params"};
@@ -819,7 +819,7 @@ graphics::Texture *createCanvas(graphics::Graphics *gfx, int width, int height, 
 
 	graphics::Texture *texture = gfx->newTexture(settings);
 	if (texture == nullptr)
-		throw love::Exception("Could not create canvas for a lovex.postprocess chain");
+		throw love::Exception("Could not create canvas for a lovex.post chain");
 	texture->setSamplerState(sampler);
 	return texture;
 }
@@ -1173,7 +1173,7 @@ int w_newChain(lua_State *L)
 		if (!lua_isnoneornil(L, 1))
 		{
 			if (!lua_istable(L, 1))
-				throw love::Exception("lovex.postprocess.newChain settings must be a table");
+				throw love::Exception("lovex.post.newChain settings must be a table");
 			int settingsIdx = lua_absindex(L, 1);
 
 			static const char *allowed[] = {"effects", "filter", "format", "clear"};
@@ -1380,7 +1380,7 @@ int w_Chain_apply(lua_State *L)
 		ChainImpl *chain = checkChain(L, 1);
 		graphics::Texture *source = luax_totype<graphics::Texture>(L, 2);
 		if (source == nullptr)
-			throw love::Exception("postprocess chain.apply source must be a Texture");
+			throw love::Exception("post chain.apply source must be a Texture");
 
 		int width = source->getPixelWidth();
 		int height = source->getPixelHeight();
@@ -1388,7 +1388,7 @@ int w_Chain_apply(lua_State *L)
 		if (!lua_isnoneornil(L, 3))
 		{
 			if (!lua_istable(L, 3))
-				throw love::Exception("postprocess chain.apply options must be a table");
+				throw love::Exception("post chain.apply options must be a table");
 			int optionsIdx = lua_absindex(L, 3);
 
 			static const char *allowed[] = {"width", "height"};
@@ -1398,7 +1398,7 @@ int w_Chain_apply(lua_State *L)
 				if (lua_type(L, -2) != LUA_TSTRING)
 				{
 					lua_pop(L, 2);
-					throw love::Exception("postprocess chain.apply options keys must be strings");
+					throw love::Exception("post chain.apply options keys must be strings");
 				}
 				const char *key = lua_tostring(L, -2);
 				bool known = false;
@@ -1443,7 +1443,7 @@ int w_Chain_apply(lua_State *L)
 			lua_pop(L, 1);
 		}
 
-		auto gfx = getGraphics("love.graphics must be created before applying a lovex.postprocess chain");
+		auto gfx = getGraphics("love.graphics must be created before applying a lovex.post chain");
 		graphics::Texture *output = applyChainAndGetOutput(*chain, gfx, source, width, height);
 		luax_pushtype(L, output);
 		resultCount = 1;
@@ -1451,7 +1451,7 @@ int w_Chain_apply(lua_State *L)
 	return resultCount;
 }
 
-void initLovexPostprocess(lua_State *L, int moduleIdx)
+void initLovexPost(lua_State *L, int moduleIdx)
 {
 	moduleIdx = lua_absindex(L, moduleIdx);
 
@@ -1502,17 +1502,17 @@ void initLovexPostprocess(lua_State *L, int moduleIdx)
 
 } // namespace
 
-extern "C" int luaopen_lovex_postprocess(lua_State *L)
+extern "C" int luaopen_lovex_post(lua_State *L)
 {
 	luax_insistglobal(L, "lovex");
 	int lovexIndex = lua_gettop(L);
 
 	lua_newtable(L);
 	int moduleIndex = lua_gettop(L);
-	initLovexPostprocess(L, moduleIndex);
+	initLovexPost(L, moduleIndex);
 
 	lua_pushvalue(L, moduleIndex);
-	lua_setfield(L, lovexIndex, "postprocess");
+	lua_setfield(L, lovexIndex, "post");
 	lua_remove(L, lovexIndex);
 	return 1;
 }
