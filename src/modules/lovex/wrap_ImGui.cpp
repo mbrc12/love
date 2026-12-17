@@ -362,6 +362,7 @@ int w_Context_beginWindow(lua_State *L)
 	bool open = true;
 	bool collapsed = false;
 	bool hasCollapsed = false;
+	bool always = false;
 
 	if (!lua_isnoneornil(L, 3))
 	{
@@ -399,6 +400,7 @@ int w_Context_beginWindow(lua_State *L)
 			collapsed = lua_toboolean(L, -1) != 0;
 			lua_pop(L, 1);
 		}
+		always = readBoolField(L, table, "always", false);
 
 		if (readBoolField(L, table, "autoResize", false)) flags |= ImGuiWindowFlags_AlwaysAutoResize;
 		if (readBoolField(L, table, "noTitleBar", false)) flags |= ImGuiWindowFlags_NoTitleBar;
@@ -415,12 +417,13 @@ int w_Context_beginWindow(lua_State *L)
 	ctx->setCurrentContext();
 	(void) ctx;
 
+	ImGuiCond cond = always ? ImGuiCond_Always : ImGuiCond_Once;
 	if (hasPos)
-		ImGui::SetNextWindowPos(ImVec2(posX, posY), ImGuiCond_Once);
+		ImGui::SetNextWindowPos(ImVec2(posX, posY), cond);
 	if (hasSize)
-		ImGui::SetNextWindowSize(ImVec2(width, height), ImGuiCond_Once);
+		ImGui::SetNextWindowSize(ImVec2(width, height), cond);
 	if (hasCollapsed)
-		ImGui::SetNextWindowCollapsed(collapsed, ImGuiCond_Once);
+		ImGui::SetNextWindowCollapsed(collapsed, cond);
 
 	bool visible = ImGui::Begin(title, hasOpen ? &open : nullptr, flags);
 	lua_pushboolean(L, visible);
@@ -1091,6 +1094,121 @@ int w_Context_plotHistogram(lua_State *L)
 	return plotValues(L, true);
 }
 
+int w_Context_colorEdit(lua_State *L)
+{
+	int resultCount = 0;
+	luax_catchexcept(L, [&]() {
+		ImGuiContext *ctx = checkContext(L, 1);
+		if (!ctx->isFrameActive())
+			throw love::Exception("lovex.gui.imgui widgets must be called between beginFrame() and render()");
+		ctx->setCurrentContext();
+
+		if (lua_type(L, 2) != LUA_TSTRING)
+			throw love::Exception("lovex.gui.imgui colorEdit label must be a string");
+		const char *label = lua_tostring(L, 2);
+
+		if (!lua_istable(L, 3))
+			throw love::Exception("lovex.gui.imgui colorEdit color must be a table");
+		int colorIndex = lua_absindex(L, 3);
+
+		auto readComponent = [&](const char *name, int arrayIndex, double fallback) -> double {
+			lua_getfield(L, colorIndex, name);
+			if (lua_isnil(L, -1))
+			{
+				lua_pop(L, 1);
+				lua_rawgeti(L, colorIndex, arrayIndex);
+			}
+			double value = fallback;
+			if (!lua_isnil(L, -1))
+			{
+				if (lua_type(L, -1) != LUA_TNUMBER)
+					throw love::Exception("lovex.gui.imgui colorEdit component '%s' must be a number", name);
+				value = lua_tonumber(L, -1);
+			}
+			lua_pop(L, 1);
+			if (!std::isfinite(value))
+				throw love::Exception("lovex.gui.imgui colorEdit component '%s' must be finite", name);
+			return value;
+		};
+
+		float color[4] = {
+			(float) readComponent("r", 1, 0.0),
+			(float) readComponent("g", 2, 0.0),
+			(float) readComponent("b", 3, 0.0),
+			(float) readComponent("a", 4, 1.0),
+		};
+
+		bool alpha = true;
+		bool inputs = true;
+		bool picker = true;
+		float width = 0.0f;
+
+		if (!lua_isnoneornil(L, 4))
+		{
+			if (!lua_istable(L, 4))
+				throw love::Exception("lovex.gui.imgui colorEdit options must be a table");
+			int options = lua_absindex(L, 4);
+
+			auto readBool = [&](const char *name, bool defaultValue) -> bool {
+				lua_getfield(L, options, name);
+				bool result = defaultValue;
+				if (!lua_isnil(L, -1))
+				{
+					if (lua_type(L, -1) != LUA_TBOOLEAN)
+						throw love::Exception("lovex.gui.imgui colorEdit option '%s' must be a boolean", name);
+					result = lua_toboolean(L, -1) != 0;
+				}
+				lua_pop(L, 1);
+				return result;
+			};
+
+			alpha = readBool("alpha", true);
+			inputs = readBool("inputs", true);
+			picker = readBool("picker", true);
+
+			lua_getfield(L, options, "width");
+			if (!lua_isnil(L, -1))
+			{
+				if (lua_type(L, -1) != LUA_TNUMBER)
+					throw love::Exception("lovex.gui.imgui colorEdit option 'width' must be a number");
+				double w = lua_tonumber(L, -1);
+				if (!std::isfinite(w) || w <= 0.0)
+					throw love::Exception("lovex.gui.imgui colorEdit option 'width' must be a positive finite number");
+				width = (float) w;
+			}
+			lua_pop(L, 1);
+		}
+
+		ImGuiColorEditFlags flags = ImGuiColorEditFlags_None;
+		if (alpha)
+			flags |= ImGuiColorEditFlags_AlphaBar;
+		else
+			flags |= ImGuiColorEditFlags_NoAlpha;
+		if (!inputs)
+			flags |= ImGuiColorEditFlags_NoInputs;
+		if (!picker)
+			flags |= ImGuiColorEditFlags_NoPicker;
+
+		if (width > 0.0f)
+			ImGui::SetNextItemWidth(width);
+
+		bool changed = ImGui::ColorEdit4(label, color, flags);
+
+		lua_pushboolean(L, changed);
+		lua_createtable(L, 4, 4);
+		lua_pushnumber(L, color[0]);
+		lua_setfield(L, -2, "r");
+		lua_pushnumber(L, color[1]);
+		lua_setfield(L, -2, "g");
+		lua_pushnumber(L, color[2]);
+		lua_setfield(L, -2, "b");
+		lua_pushnumber(L, color[3]);
+		lua_setfield(L, -2, "a");
+		resultCount = 2;
+	});
+	return resultCount;
+}
+
 int w_Context_setTooltip(lua_State *L)
 {
 	beginWidget(L);
@@ -1239,6 +1357,7 @@ const luaL_Reg contextFunctions[] = {
 	{"menuItem", w_Context_menuItem},
 	{"plotLines", w_Context_plotLines},
 	{"plotHistogram", w_Context_plotHistogram},
+	{"colorEdit", w_Context_colorEdit},
 	{"setTooltip", w_Context_setTooltip},
 	{"pushStyleColor", w_Context_pushStyleColor},
 	{"popStyleColor", w_Context_popStyleColor},

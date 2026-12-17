@@ -20,8 +20,11 @@
 
 #include "common/version.h"
 #include "common/runtime.h"
+#include <cstdio>
+#include <cstdlib>
 #include "common/Variant.h"
 #include "modules/love/love.h"
+#include "widgets/Widgets.h"
 #ifdef LOVE_WEB_PACKAGER
 #include "web/WebBuild.h"
 #endif
@@ -42,6 +45,9 @@ extern "C" {
 #ifdef LOVE_WINDOWS
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <io.h>
+#else
+#include <unistd.h>
 #endif // LOVE_WINDOWS
 
 #ifdef LOVE_MACOS
@@ -157,25 +163,145 @@ enum DoneAction
 	DONE_RESTART,
 };
 
+static bool streamSupportsColor(FILE *stream)
+{
+	if (std::getenv("NO_COLOR") != nullptr)
+		return false;
+	if (std::getenv("CLICOLOR_FORCE") != nullptr || std::getenv("FORCE_COLOR") != nullptr)
+		return true;
+#ifdef LOVE_WINDOWS
+	return _isatty(_fileno(stream)) != 0;
+#else
+	return isatty(fileno(stream)) != 0;
+#endif
+}
+
+static bool stdoutSupportsColor()
+{
+	return streamSupportsColor(stdout);
+}
+
+struct CliPalette
+{
+	const char *reset;
+	const char *bold;
+	const char *dim;
+	const char *rose;
+	const char *teal;
+	const char *sage;
+	const char *sand;
+	const char *grey;
+	const char *rule;
+	const char *error;
+};
+
+static CliPalette cliPalette(FILE *stream)
+{
+	const bool color = streamSupportsColor(stream);
+	return {
+		color ? "\033[0m" : "",
+		color ? "\033[1m" : "",
+		color ? "\033[2m" : "",
+		color ? "\033[38;5;175m" : "",
+		color ? "\033[38;5;109m" : "",
+		color ? "\033[38;5;108m" : "",
+		color ? "\033[38;5;180m" : "",
+		color ? "\033[38;5;245m" : "",
+		color ? "\033[38;5;102m" : "",
+		color ? "\033[38;5;174m" : "",
+	};
+}
+
+static void printWidgetCatalog()
+{
+	const CliPalette p = cliPalette(stdout);
+	std::vector<love::widgets::WidgetInfo> infos = love::widgets::widgetInfos();
+
+	printf("\n");
+	printf("  %sLOVE%s %sdeveloper widgets%s\n", p.rose, p.reset, p.teal, p.reset);
+	printf("  %s%s%s\n", p.rule, "──────────────────────────────────────────────────────────", p.reset);
+	printf("  %s%d widget%s available%s\n\n", p.grey, (int) infos.size(), infos.size() == 1 ? "" : "s", p.reset);
+
+	for (const love::widgets::WidgetInfo &info : infos)
+	{
+		printf("  %s◆%s %s%s%s\n", p.teal, p.reset, p.bold, info.name.c_str(), p.reset);
+		printf("    %s%s%s\n", p.grey, info.summary.c_str(), p.reset);
+		printf("    %s$ love --widget %s %s%s\n\n", p.sage, info.name.c_str(), info.argument.c_str(), p.reset);
+	}
+
+	printf("  %sRun a widget:%s %s love --widget <name> [FOLDER]%s\n", p.sand, p.reset, p.bold, p.reset);
+	printf("  %sTip:%s pass a texture folder as %sTEXTURE_FOLDER%s to browse it directly.\n", p.sand, p.reset, p.teal, p.reset);
+	printf("  %sPlain list:%s %s love --widget list%s\n\n", p.dim, p.reset, p.sage, p.reset);
+}
+
+static void print_usage_line(const CliPalette &p, const char *command, const char *description)
+{
+	printf("    %s%-33s%s %s%s%s\n", p.sage, command, p.reset, p.grey, description, p.reset);
+}
+
 static void print_usage()
 {
-    // when editing this message, change it at boot.lua too
-    printf("LOVE is an *awesome* framework you can use to make 2D games in Lua\n"
-        "https://love2d.org\n"
-        "\n"
-        "usage:\n"
-        "    love --web-build GAME [OUTPUT]   packages a game for the web\n"
-        "    love --web [GAME]                packages and serves a game locally\n"
-        "    love --version                  prints LOVE version and quits\n"
-        "    love --help                     prints this message and quits\n"
-        "    love path/to/gamedir            runs the game from the given directory which contains a main.lua file\n"
-        "    love path/to/packagedgame.love  runs the packaged game from the provided .love file\n"
-        "    love path/to/file.lua           runs the game from the given .lua file\n"
-        );
+	// when editing this message, change it at boot.lua too
+	const CliPalette p = cliPalette(stdout);
+	printf("\n  %sLOVE%s is an *awesome* framework you can use to make 2D games in Lua\n", p.rose, p.reset);
+	printf("  %shttps://love2d.org%s\n\n", p.teal, p.reset);
+	printf("  %susage:%s\n", p.sand, p.reset);
+	print_usage_line(p, "love --web-build GAME [OUTPUT]", "packages a game for the web");
+	print_usage_line(p, "love --web [GAME]", "packages and serves a game locally");
+	print_usage_line(p, "love --widget", "prints available developer widgets");
+	print_usage_line(p, "love --widget NAME [FOLDER]", "runs a developer widget with an optional asset folder");
+	print_usage_line(p, "love --version", "prints LOVE version and quits");
+	print_usage_line(p, "love --help", "prints this message and quits");
+	print_usage_line(p, "love path/to/gamedir", "runs the game from the given directory which contains a main.lua file");
+	print_usage_line(p, "love path/to/packagedgame.love", "runs the packaged game from the provided .love file");
+	print_usage_line(p, "love path/to/file.lua", "runs the game from the given .lua file");
+	print_usage_line(p, "love --quit-on-error ...", "reports errors in the terminal and exits immediately");
+	printf("\n");
 }
 
 static DoneAction runlove(int argc, char **argv, int &retval, love::Variant &restartvalue)
 {
+	// Built-in developer widgets use embedded Lua sources under widgets/.
+	const char *widgetName = nullptr;
+	for (int i = 1; i < argc; i++)
+	{
+		if (strcmp(argv[i], "--widget") == 0)
+		{
+			if (i + 1 < argc)
+			{
+				widgetName = argv[i + 1];
+			}
+			else
+			{
+				printWidgetCatalog();
+				retval = 0;
+				return DONE_QUIT;
+			}
+			break;
+		}
+	}
+	if (widgetName != nullptr)
+	{
+		if (strcmp(widgetName, "list") == 0)
+		{
+			for (const std::string &name : love::widgets::listWidgets())
+				printf("%s\n", name.c_str());
+			retval = 0;
+			return DONE_QUIT;
+		}
+		if (!love::widgets::hasWidget(widgetName))
+		{
+			const CliPalette p = cliPalette(stderr);
+			fprintf(stderr, "%sunknown widget:%s %s%s%s\n", p.sand, p.reset, p.error, widgetName, p.reset);
+			fprintf(stderr, "%savailable widgets:%s", p.grey, p.reset);
+			for (const std::string &name : love::widgets::listWidgets())
+				fprintf(stderr, " %s%s%s", p.sage, name.c_str(), p.reset);
+			fprintf(stderr, "\n");
+			retval = 1;
+			return DONE_QUIT;
+		}
+	}
+
 #ifdef LOVE_WEB_PACKAGER
 	if (argc > 1 && strcmp(argv[1], "--web-build") == 0)
 	{
@@ -195,7 +321,8 @@ static DoneAction runlove(int argc, char **argv, int &retval, love::Variant &res
 		const char *err = nullptr;
 		love_openConsole(err);
 #endif
-		printf("LOVE %s (%s)\n", love_version(), love_codename());
+		const CliPalette p = cliPalette(stdout);
+		printf("%sLOVE%s %s%s%s (%s%s%s)\n", p.rose, p.reset, p.sage, love_version(), p.reset, p.grey, love_codename(), p.reset);
 		retval = 0;
 		return DONE_QUIT;
 	}
@@ -255,6 +382,8 @@ static DoneAction runlove(int argc, char **argv, int &retval, love::Variant &res
 	{
 		lua_pushboolean(L, 1);
 		lua_setfield(L, -2, "_exe");
+		lua_pushboolean(L, stdoutSupportsColor());
+		lua_setfield(L, -2, "_stdoutSupportsColor");
 	}
 
 	// Set love.restart = restartvalue, and clear restartvalue.

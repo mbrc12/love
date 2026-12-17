@@ -108,6 +108,7 @@ love.arg.options = {
 	renderers = { a = 1 },
 	excluderenderers = { a = 1 },
 	["quit-on-error"] = { a = 0 },
+	widget = { a = 1 },
 }
 
 love.arg.optionIndices = {}

@@ -38,6 +38,33 @@ end
 local no_game_code = false
 local invalid_game_path = nil
 local main_file = "main.lua"
+local widget_name = nil
+
+local function load_embedded_widget(name)
+	local widgets = require("love.widgets")
+	local prefix = "widgets." .. name
+	local function searcher(modname)
+		if modname ~= prefix and modname:sub(1, #prefix + 1) ~= prefix .. "." then
+			return nil
+		end
+		local rel = modname == prefix and "main" or modname:sub(#prefix + 2):gsub("%.", "/")
+		local ok, source = pcall(widgets.read, name, rel .. ".lua")
+		if not ok then
+			return "\n\tno embedded widget file '" .. rel .. ".lua'"
+		end
+		local chunk, err = load(source, "@widgets/" .. name .. "/" .. rel .. ".lua")
+		if not chunk then
+			error(err)
+		end
+		return chunk
+	end
+	table.insert(package.searchers, 2, searcher)
+	local chunk, err = load(widgets.read(name, "main.lua"), "@widgets/" .. name .. "/main.lua")
+	if not chunk then
+		error(err)
+	end
+	chunk()
+end
 
 -- This can't be overridden.
 function love.boot()
@@ -89,6 +116,9 @@ function love.boot()
 
 	local o = love.arg.options
 
+	widget_name = o.widget.set and o.widget.arg and o.widget.arg[1] or nil
+	local widget_has_game = widget_name and o.game.set and o.game.arg and o.game.arg[1] or nil
+
 	local is_fused_game = can_has_game or love.arg.options.fused.set
 
 	love.filesystem.setFused(is_fused_game)
@@ -133,6 +163,15 @@ function love.boot()
 		identity = love.path.leaf(exepath)
 	end
 
+	if widget_name and not widget_has_game then
+		local cwd = love.path.getFull(".")
+		can_has_game = pcall(love.filesystem.setSource, cwd)
+		if not can_has_game then
+			invalid_game_path = cwd
+		end
+		identity = love.path.leaf(cwd)
+	end
+
 	-- Try to use the archive containing main.lua as the identity name. It
 	-- might not be available, in which case the fallbacks above are used.
 	local realdir = love.filesystem.getRealDirectory(main_file)
@@ -149,25 +188,37 @@ function love.boot()
 	-- before the save directory (the identity should be appended.)
 	pcall(love.filesystem.setIdentity, identity, true)
 
-	if can_has_game and not (love.filesystem.getInfo(main_file) or (not custom_main_file and love.filesystem.getInfo("conf.lua"))) then
+	if can_has_game and not widget_name and not (love.filesystem.getInfo(main_file) or (not custom_main_file and love.filesystem.getInfo("conf.lua"))) then
 		no_game_code = true
 	end
 
 	if not can_has_game then
         -- when editing this message, change it at love.cpp too
-        print([[LOVE is an *awesome* framework you can use to make 2D games in Lua
-https://love2d.org
-
-usage:
-    love --web-build GAME [OUTPUT]  packages a game for the web
-    love --web [GAME]               packages and serves a game locally
-    love --version                  prints LOVE version and quits
-    love --help                     prints this message and quits
-    love path/to/gamedir            runs the game from the given directory which contains a main.lua file
-    love path/to/packagedgame.love  runs the packaged game from the provided .love file
-    love path/to/file.lua           runs the game from the given .lua file
-    love --quit-on-error ...        reports errors in the terminal and exits immediately
-]]);
+        local c = love._stdoutSupportsColor == true
+        local reset = c and "\27[0m" or ""
+        local grey = c and "\27[38;5;245m" or ""
+        local rose = c and "\27[38;5;175m" or ""
+        local teal = c and "\27[38;5;109m" or ""
+        local sage = c and "\27[38;5;108m" or ""
+        local sand = c and "\27[38;5;180m" or ""
+        local function line(command, description)
+            print(string.format("    %s%-33s%s %s%s%s", sage, command, reset, grey, description, reset))
+        end
+        print("")
+        print(string.format("  %sLOVE%s is an *awesome* framework you can use to make 2D games in Lua", rose, reset))
+        print(string.format("  %shttps://love2d.org%s\n", teal, reset))
+        print(string.format("  %susage:%s", sand, reset))
+        line("love --web-build GAME [OUTPUT]", "packages a game for the web")
+        line("love --web [GAME]", "packages and serves a game locally")
+        line("love --widget", "prints available developer widgets")
+        line("love --widget NAME [FOLDER]", "runs a developer widget with an optional asset folder")
+        line("love --version", "prints LOVE version and quits")
+        line("love --help", "prints this message and quits")
+        line("love path/to/gamedir", "runs the game from the given directory which contains a main.lua file")
+        line("love path/to/packagedgame.love", "runs the packaged game from the provided .love file")
+        line("love path/to/file.lua", "runs the game from the given .lua file")
+        line("love --quit-on-error ...", "reports errors in the terminal and exits immediately")
+        print("")
 		local nogame = require("love.nogame")
 		nogame()
 	end
@@ -245,6 +296,21 @@ function love.init()
 	if love.arg.options.console.set and love._openConsole then
 		love._openConsole()
 		openedconsole = true
+	end
+
+	if widget_name then
+		love.conf = function(t)
+			t.window.title = "love widget: " .. widget_name
+			t.window.width = 1280
+			t.window.height = 800
+			t.window.resizable = true
+			t.window.minwidth = 640
+			t.window.minheight = 480
+			t.modules.physics = false
+			t.modules.audio = false
+			t.modules.sound = false
+			t.modules.video = false
+		end
 	end
 
 	-- If config file exists, load it and allow it to update config table.
@@ -443,7 +509,9 @@ function love.init()
 	if love.filesystem then
 		love.filesystem._setAndroidSaveExternal(c.externalstorage)
 		love.filesystem.setIdentity(c.identity or love.filesystem.getIdentity(), c.appendidentity)
-		if love.filesystem.getInfo(main_file) then
+		if widget_name then
+			load_embedded_widget(widget_name)
+		elseif love.filesystem.getInfo(main_file) then
 			require(main_file:gsub("%.lua$", ""))
 		end
 	end

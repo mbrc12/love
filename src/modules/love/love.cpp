@@ -178,6 +178,7 @@ extern "C"
 	extern int luaopen_lovex_graphics(lua_State*);
 	extern int luaopen_lovex_debug(lua_State*);
 	extern int luaopen_love_nogame(lua_State*);
+	extern int luaopen_love_widgets(lua_State*);
 	extern int luaopen_love_arg(lua_State*);
 	extern int luaopen_love_callbacks(lua_State*);
 	extern int luaopen_love_boot(lua_State*);
@@ -252,6 +253,7 @@ static const luaL_Reg modules[] = {
 	{ "love.arg", luaopen_love_arg },
 	{ "love.callbacks", luaopen_love_callbacks },
 	{ "love.boot", luaopen_love_boot },
+	{ "love.widgets", luaopen_love_widgets },
 	{ 0, 0 }
 };
 

@@ -1950,6 +1950,8 @@ if(MINGW)
 endif()
 
 add_library(liblove STATIC
+	src/widgets/Widgets.cpp
+	src/widgets/Widgets.h
 	src/modules/love/love.cpp
 	src/modules/love/love.h
 	# These are here so they show up in Visual Studio:
@@ -1958,6 +1960,48 @@ add_library(liblove STATIC
 	src/modules/love/callbacks.lua
 	src/scripts/nogame.lua
 )
+
+# Embed developer widgets from widgets/ into the engine. Each widget lives in
+# its own folder with a main.lua and optional assets.
+set(LOVE_WIDGET_DIR "${CMAKE_CURRENT_SOURCE_DIR}/widgets")
+file(GLOB_RECURSE LOVE_WIDGET_FILES RELATIVE "${LOVE_WIDGET_DIR}"
+	CONFIGURE_DEPENDS "${LOVE_WIDGET_DIR}/*")
+list(SORT LOVE_WIDGET_FILES)
+set(LOVE_WIDGET_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/generated_widgets.cpp")
+set(_widget_cpp "#include \"widgets/Widgets.h\"\n\nnamespace love\n{\nnamespace widgets\n{\n\n")
+set(_widget_index 0)
+set(_widget_manifest "")
+foreach(_widget_file IN LISTS LOVE_WIDGET_FILES)
+	file(READ "${LOVE_WIDGET_DIR}/${_widget_file}" _widget_hex HEX)
+	string(LENGTH "${_widget_hex}" _widget_hex_len)
+	math(EXPR _widget_byte_len "${_widget_hex_len} / 2")
+	string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _widget_bytes "${_widget_hex}")
+	string(FIND "${_widget_file}" "/" _widget_slash)
+	if(_widget_slash GREATER 0)
+		string(SUBSTRING "${_widget_file}" 0 ${_widget_slash} _widget_name)
+		math(EXPR _widget_rel_start "${_widget_slash} + 1")
+		string(SUBSTRING "${_widget_file}" ${_widget_rel_start} -1 _widget_relative)
+	else()
+		set(_widget_name "${_widget_file}")
+		set(_widget_relative "")
+	endif()
+	string(REPLACE "\\" "\\\\" _widget_path_escaped "${_widget_relative}")
+	string(REPLACE "\"" "\\\"" _widget_path_escaped "${_widget_path_escaped}")
+	string(REPLACE "\\" "\\\\" _widget_name_escaped "${_widget_name}")
+	string(REPLACE "\"" "\\\"" _widget_name_escaped "${_widget_name_escaped}")
+	string(APPEND _widget_cpp "static const unsigned char widget_file_${_widget_index}[] = { ${_widget_bytes}0x00 };\n")
+	string(APPEND _widget_manifest "\t{\"${_widget_name_escaped}\", \"${_widget_path_escaped}\", widget_file_${_widget_index}, ${_widget_byte_len}},\n")
+	math(EXPR _widget_index "${_widget_index} + 1")
+endforeach()
+if(_widget_index EQUAL 0)
+	string(APPEND _widget_cpp "static const unsigned char widget_file_empty[] = { 0x00 };\n")
+	set(_widget_manifest "\t{\"\", \"\", widget_file_empty, 0},\n")
+endif()
+string(APPEND _widget_cpp "\nconst EmbeddedFile embeddedFiles[] = {\n${_widget_manifest}};\n\n")
+string(APPEND _widget_cpp "const size_t embeddedFileCount = sizeof(embeddedFiles) / sizeof(embeddedFiles[0]);\n\n")
+string(APPEND _widget_cpp "} // widgets\n} // love\n")
+file(GENERATE OUTPUT "${LOVE_WIDGET_GENERATED}" CONTENT "${_widget_cpp}")
+target_sources(liblove PRIVATE "${LOVE_WIDGET_GENERATED}")
 set_target_properties(liblove PROPERTIES
 	C_VISIBILITY_PRESET hidden
 	CXX_VISIBILITY_PRESET hidden
