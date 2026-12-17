@@ -69,6 +69,7 @@ struct Layer
 	bool pointer = false;
 	graphics::BlendMode blendMode = graphics::BLEND_ALPHA;
 	graphics::BlendAlpha blendAlpha = graphics::BLENDALPHA_PREMULTIPLIED;
+	std::unique_ptr<Reference> postprocess;
 	std::vector<LayerCommand> commands;
 };
 
@@ -161,7 +162,7 @@ void readColor(lua_State *L, int idx, float out[4])
 void validateLayerKeys(lua_State *L, int layerIdx)
 {
 	layerIdx = lua_absindex(L, layerIdx);
-	static const char *allowed[] = {"name", "viewport", "clear", "composite", "placement", "pointer", "blend"};
+	static const char *allowed[] = {"name", "viewport", "clear", "composite", "placement", "pointer", "blend", "postprocess"};
 	lua_pushnil(L);
 	while (lua_next(L, layerIdx) != 0)
 	{
@@ -394,6 +395,22 @@ void parseLayers(lua_State *L, int layersIdx, bool retainCallbacks, std::vector<
 		lua_pop(L, 1);
 
 		parseBlend(L, layerIdx, layer.blendMode, layer.blendAlpha);
+
+		lua_getfield(L, layerIdx, "postprocess");
+		if (!lua_isnil(L, -1))
+		{
+			if (luaL_testudata(L, lua_gettop(L), "lovex.post.Chain") == nullptr)
+			{
+				lua_pop(L, 2);
+				throw love::Exception("layer '%s'.postprocess must be a lovex.post.Chain", layerName.c_str());
+			}
+			if (retainCallbacks)
+			{
+				lua_pushvalue(L, -1);
+				layer.postprocess = std::make_unique<Reference>(L);
+			}
+		}
+		lua_pop(L, 1);
 
 		if (layer.pointer)
 		{
@@ -632,6 +649,38 @@ void callComposite(lua_State *L, Reference *composite, graphics::Texture *layerC
 	lua_settop(L, base);
 }
 
+StrongRef<graphics::Texture> applyLayerPostprocess(lua_State *L, Reference *postprocess, graphics::Texture *source, const std::string &layerName)
+{
+	int base = lua_gettop(L);
+	postprocess->push(L);
+	lua_getfield(L, -1, "apply");
+	if (!lua_isfunction(L, -1))
+	{
+		lua_settop(L, base);
+		throw love::Exception("layer '%s'.postprocess chain has no apply method", layerName.c_str());
+	}
+	lua_pushvalue(L, -2);
+	luax_pushtype(L, source);
+	int status = lua_pcall(L, 2, 1, 0);
+	if (status != LUA_OK)
+	{
+		std::string message = luaErrorString(L, -1);
+		lua_settop(L, base);
+		throw love::Exception("layer '%s'.postprocess failed: %s", layerName.c_str(), message.c_str());
+	}
+	graphics::Texture *texture = nullptr;
+	if (luax_istype(L, -1, graphics::Texture::type))
+		texture = luax_totype<graphics::Texture>(L, -1);
+	if (texture == nullptr)
+	{
+		lua_settop(L, base);
+		throw love::Exception("layer '%s'.postprocess apply must return a Texture", layerName.c_str());
+	}
+	StrongRef<graphics::Texture> result(texture, Acquire::RETAIN);
+	lua_settop(L, base);
+	return result;
+}
+
 } // namespace
 
 graphics::Texture *Draw::finish(lua_State *L)
@@ -692,6 +741,14 @@ graphics::Texture *Draw::finish(lua_State *L)
 
 				popActiveViewport(L, layer.viewport.get());
 
+				StrongRef<graphics::Texture> processed;
+				graphics::Texture *layerOutput = layerCanvas;
+				if (layer.postprocess)
+				{
+					processed = applyLayerPostprocess(L, layer.postprocess.get(), layerCanvas, layer.name);
+					layerOutput = processed.get();
+				}
+
 				gfx->setRenderTarget(graphics::Graphics::RenderTarget(composite), 0);
 				gfx->setScissor();
 				gfx->setShader();
@@ -703,9 +760,9 @@ graphics::Texture *Draw::finish(lua_State *L)
 				gfx->replaceTransform(layer.placement);
 
 				if (layer.composite)
-					callComposite(L, layer.composite.get(), layerCanvas, composite);
+					callComposite(L, layer.composite.get(), layerOutput, composite);
 				else
-					gfx->draw(static_cast<graphics::Drawable *>(layerCanvas), Matrix4());
+					gfx->draw(static_cast<graphics::Drawable *>(layerOutput), Matrix4());
 			}
 
 			gfx->pop();
