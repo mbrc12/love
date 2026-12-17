@@ -637,7 +637,32 @@ int w_World_move(lua_State *L)
 		return luaL_error(L, "Body belongs to another World");
 	const Vec2 *delta = checkVec2(L, 3);
 
-	World::MoveResult result = world->move(body, delta->x, delta->y);
+	bool slide = false;
+	if (lua_gettop(L) >= 4 && !lua_isnil(L, 4))
+	{
+		if (!lua_istable(L, 4))
+			return luaL_error(L, "world:move options must be a table");
+		lua_pushnil(L);
+		while (lua_next(L, 4) != 0)
+		{
+			if (lua_type(L, -2) != LUA_TSTRING || std::strcmp(lua_tostring(L, -2), "slide") != 0)
+			{
+				const char *key = lua_tostring(L, -2);
+				return luaL_error(L, "unknown world:move setting '%s'", key != nullptr ? key : "?");
+			}
+			lua_pop(L, 1);
+		}
+		lua_getfield(L, 4, "slide");
+		if (!lua_isnil(L, -1))
+		{
+			if (lua_type(L, -1) != LUA_TBOOLEAN)
+				return luaL_error(L, "world:move setting 'slide' must be a boolean");
+			slide = lua_toboolean(L, -1) != 0;
+		}
+		lua_pop(L, 1);
+	}
+
+	World::MoveResult result = world->move(body, delta->x, delta->y, slide);
 	pushVec2(L, Vec2(result.movedX, result.movedY));
 
 	if (result.hits.empty())

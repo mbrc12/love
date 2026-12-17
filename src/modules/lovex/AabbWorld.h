@@ -155,7 +155,7 @@ public:
 	void queryBody(Body *body, double dx, double dy, bool useMask, uint32_t mask,
 		std::vector<SweepHit> &out);
 
-	MoveResult move(Body *body, double dx, double dy);
+	MoveResult move(Body *body, double dx, double dy, bool slide);
 
 	void query(const Aabb &box, uint32_t mask, std::vector<Body *> &out);
 

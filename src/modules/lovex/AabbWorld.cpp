@@ -779,7 +779,7 @@ bool World::bvhRaycast(double ox, double oy, double dx, double dy, double limit,
 	return true;
 }
 
-World::MoveResult World::move(Body *body, double dx, double dy)
+World::MoveResult World::move(Body *body, double dx, double dy, bool slide)
 {
 	MoveResult result;
 	double startX = body->box.x;
@@ -850,6 +850,12 @@ World::MoveResult World::move(Body *body, double dx, double dy)
 		body->box.x += remX * bestT;
 		body->box.y += remY * bestT;
 		result.hits.push_back({bestBody, bestT, bestNx, bestNy});
+
+		if (!slide)
+		{
+			remX = remY = 0.0;
+			break;
+		}
 
 		double leftX = remX * (1.0 - bestT);
 		double leftY = remY * (1.0 - bestT);
