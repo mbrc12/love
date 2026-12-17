@@ -847,6 +847,16 @@ add_library(love_lovex STATIC
 	src/modules/lovex/Json.cpp
 	src/modules/lovex/AabbWorld.cpp
 	src/modules/lovex/AabbWorld.h
+	src/modules/lovex/Debug.cpp
+	src/modules/lovex/DebugCapture.cpp
+	src/modules/lovex/DebugREPL.cpp
+	src/modules/lovex/DebugServer.cpp
+	src/modules/lovex/DebugUI.cpp
+	src/modules/lovex/DebugValue.cpp
+	src/modules/lovex/Debug.h
+	src/modules/lovex/DebugREPL.h
+	src/modules/lovex/DebugServer.h
+	src/modules/lovex/DebugValue.h
 	src/modules/lovex/Draw.cpp
 	src/modules/lovex/Render.cpp
 	src/modules/lovex/Draw.h
