@@ -59,7 +59,7 @@ ImGuiContext *checkContext(lua_State *L, int idx = 1)
 void activateWidget(lua_State *L, ImGuiContext *ctx)
 {
 	if (!ctx->isFrameActive())
-		luaL_error(L, "lovex.imgui widgets must be called between beginFrame() and render()");
+		luaL_error(L, "lovex.gui.imgui widgets must be called between beginFrame() and render()");
 	ctx->setCurrentContext();
 }
 
@@ -87,7 +87,7 @@ bool readBoolField(lua_State *L, int table, const char *name, bool defaultValue)
 	if (!lua_isnil(L, -1))
 	{
 		if (lua_type(L, -1) != LUA_TBOOLEAN)
-			luaL_error(L, "imgui option '%s' must be a boolean", name);
+			luaL_error(L, "lovex.gui.imgui option '%s' must be a boolean", name);
 		result = lua_toboolean(L, -1) != 0;
 	}
 	lua_pop(L, 1);
@@ -102,10 +102,10 @@ double readNumberField(lua_State *L, int table, const char *name, double default
 	if (!lua_isnil(L, -1))
 	{
 		if (lua_type(L, -1) != LUA_TNUMBER)
-			luaL_error(L, "imgui option '%s' must be a number", name);
+			luaL_error(L, "lovex.gui.imgui option '%s' must be a number", name);
 		result = lua_tonumber(L, -1);
 		if (!std::isfinite(result))
-			luaL_error(L, "imgui option '%s' must be finite", name);
+			luaL_error(L, "lovex.gui.imgui option '%s' must be finite", name);
 	}
 	lua_pop(L, 1);
 	return result;
@@ -119,12 +119,12 @@ int readIntField(lua_State *L, int table, const char *name, int defaultValue)
 	if (!lua_isnil(L, -1))
 	{
 		if (lua_type(L, -1) != LUA_TNUMBER)
-			luaL_error(L, "imgui option '%s' must be an integer", name);
+			luaL_error(L, "lovex.gui.imgui option '%s' must be an integer", name);
 		if (!lua_isinteger(L, -1))
-			luaL_error(L, "imgui option '%s' must be an integer", name);
+			luaL_error(L, "lovex.gui.imgui option '%s' must be an integer", name);
 		lua_Integer value = lua_tointeger(L, -1);
 		if (value < INT32_MIN || value > INT32_MAX)
-			luaL_error(L, "imgui option '%s' is out of range", name);
+			luaL_error(L, "lovex.gui.imgui option '%s' is out of range", name);
 		result = (int) value;
 	}
 	lua_pop(L, 1);
@@ -223,60 +223,76 @@ bool inputTextMultilineString(const char *label, std::string *str, const ImVec2 
 
 int w_new(lua_State *L)
 {
-	ImGuiContext::Settings settings;
+	int resultCount = 0;
+	luax_catchexcept(L, [&]() {
+		ImGuiContext::Settings settings;
 
-	if (!lua_isnoneornil(L, 1))
-	{
-		luaL_checktype(L, 1, LUA_TTABLE);
-		int table = 1;
-
-		lua_getfield(L, table, "font");
-		if (!lua_isnil(L, -1))
+		if (!lua_isnoneornil(L, 1))
 		{
-			if (lua_type(L, -1) != LUA_TSTRING)
-				luaL_error(L, "imgui option 'font' must be a string");
-			settings.font = lua_tostring(L, -1);
+			if (!lua_istable(L, 1))
+				throw love::Exception("lovex.gui.imgui.new settings must be a table");
+			int table = 1;
+
+			lua_getfield(L, table, "font");
+			if (!lua_isnil(L, -1))
+			{
+				if (lua_type(L, -1) != LUA_TSTRING)
+				{
+					lua_pop(L, 1);
+					throw love::Exception("lovex.gui.imgui option 'font' must be a string");
+				}
+				settings.font = lua_tostring(L, -1);
+			}
+			lua_pop(L, 1);
+
+			lua_getfield(L, table, "fontSize");
+			if (!lua_isnil(L, -1))
+			{
+				if (lua_type(L, -1) != LUA_TNUMBER)
+				{
+					lua_pop(L, 1);
+					throw love::Exception("lovex.gui.imgui option 'fontSize' must be a number");
+				}
+				settings.fontSize = lua_tonumber(L, -1);
+			}
+			lua_pop(L, 1);
+
+			lua_getfield(L, table, "theme");
+			if (!lua_isnil(L, -1))
+			{
+				if (lua_type(L, -1) != LUA_TSTRING)
+				{
+					lua_pop(L, 1);
+					throw love::Exception("lovex.gui.imgui option 'theme' must be a string");
+				}
+				settings.theme = lua_tostring(L, -1);
+			}
+			lua_pop(L, 1);
+
+			lua_getfield(L, table, "input");
+			if (!lua_isnil(L, -1))
+			{
+				if (lua_type(L, -1) != LUA_TBOOLEAN)
+				{
+					lua_pop(L, 1);
+					throw love::Exception("lovex.gui.imgui option 'input' must be a boolean");
+				}
+				settings.input = lua_toboolean(L, -1) != 0;
+			}
+			lua_pop(L, 1);
 		}
-		lua_pop(L, 1);
 
-		lua_getfield(L, table, "fontSize");
-		if (!lua_isnil(L, -1))
-		{
-			if (lua_type(L, -1) != LUA_TNUMBER)
-				luaL_error(L, "imgui option 'fontSize' must be a number");
-			settings.fontSize = lua_tonumber(L, -1);
-		}
-		lua_pop(L, 1);
+		if (settings.theme != "dark" && settings.theme != "light")
+			throw love::Exception("lovex.gui.imgui option 'theme' must be 'dark' or 'light'");
+		if (!std::isfinite(settings.fontSize) || settings.fontSize <= 0.0)
+			throw love::Exception("lovex.gui.imgui option 'fontSize' must be a positive finite number");
 
-		lua_getfield(L, table, "theme");
-		if (!lua_isnil(L, -1))
-		{
-			if (lua_type(L, -1) != LUA_TSTRING)
-				luaL_error(L, "imgui option 'theme' must be a string");
-			settings.theme = lua_tostring(L, -1);
-		}
-		lua_pop(L, 1);
-
-		lua_getfield(L, table, "input");
-		if (!lua_isnil(L, -1))
-		{
-			if (lua_type(L, -1) != LUA_TBOOLEAN)
-				luaL_error(L, "imgui option 'input' must be a boolean");
-			settings.input = lua_toboolean(L, -1) != 0;
-		}
-		lua_pop(L, 1);
-	}
-
-	if (settings.theme != "dark" && settings.theme != "light")
-		luaL_error(L, "imgui option 'theme' must be 'dark' or 'light'");
-	if (!std::isfinite(settings.fontSize) || settings.fontSize <= 0.0)
-		luaL_error(L, "imgui option 'fontSize' must be a positive finite number");
-
-	ImGuiContext *ctx = nullptr;
-	luax_catchexcept(L, [&]() { ctx = new ImGuiContext(settings); });
-	luax_pushtype(L, ctx);
-	ctx->release();
-	return 1;
+		ImGuiContext *ctx = new ImGuiContext(settings);
+		luax_pushtype(L, ctx);
+		ctx->release();
+		resultCount = 1;
+	});
+	return resultCount;
 }
 
 int w_Context_beginFrame(lua_State *L)
@@ -369,7 +385,7 @@ int w_Context_beginWindow(lua_State *L)
 		{
 			lua_getfield(L, table, "open");
 			if (lua_type(L, -1) != LUA_TBOOLEAN)
-				luaL_error(L, "imgui option 'open' must be a boolean");
+				luaL_error(L, "lovex.gui.imgui option 'open' must be a boolean");
 			hasOpen = true;
 			open = lua_toboolean(L, -1) != 0;
 			lua_pop(L, 1);
@@ -378,7 +394,7 @@ int w_Context_beginWindow(lua_State *L)
 		{
 			lua_getfield(L, table, "collapsed");
 			if (lua_type(L, -1) != LUA_TBOOLEAN)
-				luaL_error(L, "imgui option 'collapsed' must be a boolean");
+				luaL_error(L, "lovex.gui.imgui option 'collapsed' must be a boolean");
 			hasCollapsed = true;
 			collapsed = lua_toboolean(L, -1) != 0;
 			lua_pop(L, 1);
@@ -1052,7 +1068,7 @@ int plotValues(lua_State *L, bool histogram)
 		if (!lua_isnil(L, -1))
 		{
 			if (lua_type(L, -1) != LUA_TSTRING)
-				luaL_error(L, "imgui option 'overlay' must be a string");
+				luaL_error(L, "lovex.gui.imgui option 'overlay' must be a string");
 			overlay = lua_tostring(L, -1);
 		}
 		lua_pop(L, 1);
@@ -1236,19 +1252,30 @@ const luaL_Reg moduleFunctions[] = {
 
 } // namespace
 
-extern "C" int luaopen_lovex_imgui(lua_State *L)
+extern "C" int luaopen_lovex_gui_imgui(lua_State *L)
 {
 	luax_register_type(L, &ImGuiContext::type, contextFunctions, nullptr);
 
 	luax_insistglobal(L, "lovex");
 	int lovexIndex = lua_gettop(L);
 
+	lua_getfield(L, lovexIndex, "gui");
+	if (!lua_istable(L, -1))
+	{
+		lua_pop(L, 1);
+		lua_newtable(L);
+		lua_pushvalue(L, -1);
+		lua_setfield(L, lovexIndex, "gui");
+	}
+	int guiIndex = lua_gettop(L);
+
 	lua_newtable(L);
 	int moduleIndex = lua_gettop(L);
 	luaL_setfuncs(L, moduleFunctions, 0);
 
 	lua_pushvalue(L, moduleIndex);
-	lua_setfield(L, lovexIndex, "imgui");
+	lua_setfield(L, guiIndex, "imgui");
+	lua_remove(L, guiIndex);
 	lua_remove(L, lovexIndex);
 	return 1;
 }

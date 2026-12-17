@@ -858,6 +858,7 @@ add_library(love_lovex STATIC
 	src/modules/lovex/DebugServer.h
 	src/modules/lovex/DebugValue.h
 	src/modules/lovex/Draw.cpp
+	src/modules/lovex/Gui.cpp
 	src/modules/lovex/Render.cpp
 	src/modules/lovex/Draw.h
 	src/modules/lovex/ImGui.cpp

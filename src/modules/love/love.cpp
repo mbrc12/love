@@ -170,7 +170,8 @@ extern "C"
 	extern int luaopen_lovex_viewport(lua_State*);
 	extern int luaopen_lovex_array(lua_State*);
 	extern int luaopen_lovex_json(lua_State*);
-	extern int luaopen_lovex_imgui(lua_State*);
+	extern int luaopen_lovex_gui(lua_State*);
+	extern int luaopen_lovex_gui_imgui(lua_State*);
 	extern int luaopen_lovex_tween(lua_State*);
 	extern int luaopen_lovex_render(lua_State*);
 	extern int luaopen_lovex_post(lua_State*);
@@ -557,7 +558,8 @@ int luaopen_love(lua_State *L)
 	love::luax_preload(L, luaopen_lovex_viewport, "lovex.viewport");
 	love::luax_preload(L, luaopen_lovex_array, "lovex.array");
 	love::luax_preload(L, luaopen_lovex_json, "lovex.json");
-	love::luax_preload(L, luaopen_lovex_imgui, "lovex.imgui");
+	love::luax_preload(L, luaopen_lovex_gui, "lovex.gui");
+	love::luax_preload(L, luaopen_lovex_gui_imgui, "lovex.gui.imgui");
 	love::luax_preload(L, luaopen_lovex_tween, "lovex.tween");
 	love::luax_preload(L, luaopen_lovex_render, "lovex.render");
 	love::luax_preload(L, luaopen_lovex_post, "lovex.post");
@@ -580,7 +582,9 @@ int luaopen_love(lua_State *L)
 	lua_pop(L, 1);
 	love::luax_require(L, "lovex.json");
 	lua_pop(L, 1);
-	love::luax_require(L, "lovex.imgui");
+	love::luax_require(L, "lovex.gui");
+	lua_pop(L, 1);
+	love::luax_require(L, "lovex.gui.imgui");
 	lua_pop(L, 1);
 	love::luax_require(L, "lovex.tween");
 	lua_pop(L, 1);

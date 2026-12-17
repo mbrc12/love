@@ -475,7 +475,7 @@ struct ImGuiContext::Impl
 		int width = gfx->getWidth();
 		int height = gfx->getHeight();
 		if (width <= 0 || height <= 0)
-			throw love::Exception("lovex.imgui requires a positive window size");
+			throw love::Exception("lovex.gui.imgui requires a positive window size");
 
 		double scale = 1.0;
 		int pixelWidth = gfx->getPixelWidth();
@@ -509,7 +509,7 @@ struct ImGuiContext::Impl
 	{
 		auto image = Module::getInstance<image::Image>(Module::M_IMAGE);
 		if (image == nullptr)
-			throw love::Exception("lovex.imgui requires the love.image module");
+			throw love::Exception("lovex.gui.imgui requires the love.image module");
 
 		ImGuiIO &io = ImGui::GetIO();
 		unsigned char *pixels = nullptr;
@@ -574,7 +574,7 @@ struct ImGuiContext::Impl
 		{
 			auto filesystem = Module::getInstance<filesystem::Filesystem>(Module::M_FILESYSTEM);
 			if (filesystem == nullptr)
-				throw love::Exception("lovex.imgui requires the love.filesystem module");
+				throw love::Exception("lovex.gui.imgui requires the love.filesystem module");
 
 			StrongRef<filesystem::FileData> fileData(filesystem->read(settings.font.c_str()), Acquire::NORETAIN);
 			if (fileData.get() == nullptr)
@@ -767,7 +767,7 @@ struct ImGuiContext::Impl
 					continue;
 
 				static_assert(sizeof(ImDrawVert) == sizeof(graphics::Vertex), "ImGui vertex layout must match love.graphics.Vertex");
-				static_assert(sizeof(ImDrawIdx) == 2, "lovex.imgui expects 16-bit ImDrawIdx");
+				static_assert(sizeof(ImDrawIdx) == 2, "lovex.gui.imgui expects 16-bit ImDrawIdx");
 
 				graphics::Mesh *mesh = ensureMesh(gfx, (size_t) listIndex, vertexCount);
 				graphics::Vertex *vertices = static_cast<graphics::Vertex *>(mesh->getVertexData());
@@ -882,7 +882,7 @@ ImGuiContext::ImGuiContext(const Settings &settings)
 
 	auto gfx = Module::getInstance<graphics::Graphics>(Module::M_GRAPHICS);
 	if (gfx == nullptr)
-		throw love::Exception("love.graphics must be created before a lovex.imgui context");
+		throw love::Exception("love.graphics must be created before a lovex.gui.imgui context");
 
 	::ImGuiContext *previous = ImGui::GetCurrentContext();
 
@@ -901,7 +901,7 @@ ImGuiContext::ImGuiContext(const Settings &settings)
 		io.LogFilename = nullptr;
 		io.BackendPlatformName = "love";
 		io.BackendPlatformUserData = impl.get();
-		io.BackendRendererName = "lovex.imgui";
+		io.BackendRendererName = "lovex.gui.imgui";
 
 		if (settings.theme == "light")
 			ImGui::StyleColorsLight();
@@ -950,9 +950,9 @@ void ImGuiContext::setCurrentContext() const
 void ImGuiContext::beginFrame(double dt)
 {
 	if (!std::isfinite(dt) || dt <= 0.0)
-		throw love::Exception("imgui.beginFrame dt must be a positive finite number");
+		throw love::Exception("lovex.gui.imgui.beginFrame dt must be a positive finite number");
 	if (impl->frameActive)
-		throw love::Exception("imgui.beginFrame called while a frame is already active");
+		throw love::Exception("lovex.gui.imgui.beginFrame called while a frame is already active");
 
 	auto gfx = Module::getInstance<graphics::Graphics>(Module::M_GRAPHICS);
 	if (gfx == nullptr)
@@ -982,7 +982,7 @@ bool ImGuiContext::isFrameActive() const
 void ImGuiContext::render()
 {
 	if (!impl->frameActive)
-		throw love::Exception("imgui.render called before beginFrame");
+		throw love::Exception("lovex.gui.imgui.render called before beginFrame");
 
 	auto gfx = Module::getInstance<graphics::Graphics>(Module::M_GRAPHICS);
 	if (gfx == nullptr)

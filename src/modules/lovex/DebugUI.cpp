@@ -474,7 +474,7 @@ int w_enable(lua_State *L)
 				if (attached == nullptr)
 				{
 					lua_pop(L, 1);
-					throw love::Exception("UI.enable imgui must be a lovex.imgui.Context");
+					throw love::Exception("UI.enable imgui must be a lovex.gui.imgui.Context");
 				}
 				lua_pushvalue(L, -1);
 				attachedRef = luaL_ref(L, LUA_REGISTRYINDEX);
@@ -766,7 +766,7 @@ int w_draw(lua_State *L)
 		if (ui->ownsContext)
 			throw love::Exception("UI.draw requires an attached imgui context; use UI.beginFrame and UI.render");
 		if (!ui->attached->isFrameActive())
-			throw love::Exception("UI.draw requires an active lovex.imgui frame");
+			throw love::Exception("UI.draw requires an active lovex.gui.imgui frame");
 		drawPanel(L, ui);
 	});
 	return 0;
