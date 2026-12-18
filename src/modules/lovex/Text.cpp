@@ -148,7 +148,7 @@ struct AnimatedTextImpl
 	Kind kind = Kind::FUNCTION;
 	std::unique_ptr<Reference> fn;
 	std::shared_ptr<RenderedTextData> data;
-	double gap = 0.0;
+	double charsPerSec = 0.0;
 	size_t totalCharacters = 0;
 
 	bool hasCachedView = false;
@@ -1245,15 +1245,15 @@ int w_RenderedText_typewriter(lua_State *L)
 	luax_catchexcept(L, [&]() {
 		RenderedTextImpl *view = checkRenderedText(L, 1);
 		if (lua_type(L, 2) != LUA_TNUMBER)
-			throw love::Exception("lovex.text.RenderedText:typewriter gap must be a non-negative finite number");
-		double gap = lua_tonumber(L, 2);
-		if (!std::isfinite(gap) || gap < 0.0)
-			throw love::Exception("lovex.text.RenderedText:typewriter gap must be a non-negative finite number");
+			throw love::Exception("lovex.text.RenderedText:typewriter charsPerSec must be a non-negative finite number");
+		double charsPerSec = lua_tonumber(L, 2);
+		if (!std::isfinite(charsPerSec) || charsPerSec < 0.0)
+			throw love::Exception("lovex.text.RenderedText:typewriter charsPerSec must be a non-negative finite number");
 
 		AnimatedTextImpl *anim = new AnimatedTextImpl();
 		anim->kind = AnimatedTextImpl::Kind::TYPEWRITER;
 		anim->data = view->data;
-		anim->gap = gap;
+		anim->charsPerSec = charsPerSec;
 		anim->totalCharacters = view->data->totalCharacters;
 		pushAnimatedText(L, anim);
 		resultCount = 1;
@@ -1371,11 +1371,11 @@ int callAnimated(lua_State *L, int selfIdx, int timeIdx)
 	size_t visible = 0;
 	if (total > 0 && time >= 0.0)
 	{
-		if (impl->gap <= 0.0)
+		if (impl->charsPerSec <= 0.0)
 			visible = total;
 		else
 		{
-			double steps = floor(time / impl->gap);
+			double steps = floor(time * impl->charsPerSec);
 			if (steps >= (double) total)
 				visible = total;
 			else
