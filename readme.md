@@ -5,6 +5,8 @@ LÖVE is an *awesome* framework you can use to make 2D games in Lua. It's free, 
 Documentation
 -------------
 
+Fork-specific documentation for this engine and its lovex modules is in [DOCS.md](DOCS.md).
+
 We use our [wiki][wiki] for documentation.
 If you need further help, feel free to ask on our [forums][forums], our [Discord server][discord], or our [subreddit][subreddit].
 
