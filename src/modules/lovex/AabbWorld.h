@@ -114,28 +114,24 @@ public:
 		double nx = 0.0, ny = 0.0;
 	};
 
-	struct MoveResult
-	{
-		double movedX = 0.0, movedY = 0.0;
-		std::vector<Hit> hits;
-	};
-
 	struct SweepHit
 	{
 		Body *body = nullptr;
 		double time = 0.0;
 		double nx = 0.0, ny = 0.0;
 		double x = 0.0, y = 0.0;
-		bool intersect = false;
+		double overlapX = 0.0, overlapY = 0.0;
+		bool hasNormal = false;
+		bool startedOverlapping = false;
 	};
 
 	// Non-mutating swept query. Uses the body's own box for the sweep and tests the
 	// moving mask against other bodies' layers, like World::query. useMask overrides
 	// only the moving side's mask; other bodies' masks affect moves, not queries.
+	// Returns all bodies whose closed swept boxes intersect within [0, 1], sorted
+	// by (time, creation serial).
 	void queryBody(Body *body, double dx, double dy, bool useMask, uint32_t mask,
 		std::vector<SweepHit> &out);
-
-	MoveResult move(Body *body, double dx, double dy, bool slide);
 
 	void query(const Aabb &box, uint32_t mask, std::vector<Body *> &out);
 

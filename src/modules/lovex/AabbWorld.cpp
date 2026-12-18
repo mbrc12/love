@@ -795,111 +795,6 @@ bool World::bvhRaycast(double ox, double oy, double dx, double dy, double limit,
 	return true;
 }
 
-World::MoveResult World::move(Body *body, double dx, double dy, bool slide)
-{
-	MoveResult result;
-	double startX = body->box.x;
-	double startY = body->box.y;
-
-	if (body->isDestroyed() || !body->attached)
-		return result;
-
-	double remX = dx;
-	double remY = dy;
-	bool movingEnabled = body->enabled;
-
-	for (int iteration = 0; iteration < 8; iteration++)
-	{
-		if (remX == 0.0 && remY == 0.0)
-			break;
-
-		beginQuery();
-		scratch.clear();
-		if (broadphase == Broadphase::Grid)
-			gather(sweptBounds(body->box, remX, remY), scratch);
-		else
-			bvhGatherSwept(body->box, remX, remY, scratch);
-
-		bool found = false;
-		double bestT = 2.0;
-		double bestNx = 0.0, bestNy = 0.0;
-		Body *bestBody = nullptr;
-
-		if (movingEnabled)
-		{
-			for (Body *other : scratch)
-			{
-				if (other == body)
-					continue;
-				if ((body->mask & other->layer) == 0 || (other->mask & body->layer) == 0)
-					continue;
-				if (body->box.overlaps(other->box))
-				{
-					double bx = body->box.x + body->box.w * 0.5;
-					double by = body->box.y + body->box.h * 0.5;
-					double ox = other->box.x + other->box.w * 0.5;
-					double oy = other->box.y + other->box.h * 0.5;
-					if (remX * (ox - bx) + remY * (oy - by) <= 0.0)
-						continue;
-				}
-				double t, nx, ny;
-				if (!aabbSweep(body->box, other->box, remX, remY, t, nx, ny))
-					continue;
-				if (!found || t < bestT || (t == bestT && other->serial < bestBody->serial))
-				{
-					found = true;
-					bestT = t;
-					bestNx = nx;
-					bestNy = ny;
-					bestBody = other;
-				}
-			}
-		}
-
-		if (!found)
-		{
-			body->box.x += remX;
-			body->box.y += remY;
-			remX = remY = 0.0;
-			break;
-		}
-
-		if (bestT == 0.0 && bestNx == 0.0 && bestNy == 0.0)
-		{
-			// Already overlapping: report the overlap and leave the body where it is.
-			result.hits.push_back({bestBody, 0.0, 0.0, 0.0});
-			remX = remY = 0.0;
-			break;
-		}
-
-		body->box.x += remX * bestT;
-		body->box.y += remY * bestT;
-		result.hits.push_back({bestBody, bestT, bestNx, bestNy});
-
-		if (!slide)
-		{
-			remX = remY = 0.0;
-			break;
-		}
-
-		double leftX = remX * (1.0 - bestT);
-		double leftY = remY * (1.0 - bestT);
-		double into = leftX * bestNx + leftY * bestNy;
-		remX = leftX - bestNx * into;
-		remY = leftY - bestNy * into;
-
-		if (std::fabs(remX) < 1e-12) remX = 0.0;
-		if (std::fabs(remY) < 1e-12) remY = 0.0;
-	}
-
-	if (body->box.x != startX || body->box.y != startY)
-		reindex(body);
-
-	result.movedX = body->box.x - startX;
-	result.movedY = body->box.y - startY;
-	return result;
-}
-
 void World::queryBody(Body *body, double dx, double dy, bool useMask, uint32_t mask,
 	std::vector<SweepHit> &out)
 {
@@ -923,31 +818,22 @@ void World::queryBody(Body *body, double dx, double dy, bool useMask, uint32_t m
 		if ((movingMask & other->layer) == 0)
 			continue;
 
-		double t, nx, ny;
-		if (!aabbSweep(body->box, other->box, dx, dy, t, nx, ny))
+		AabbSweepResult result;
+		if (!aabbSweepDetailed(body->box, other->box, dx, dy, result))
 			continue;
 
-		bool intersect = t == 0.0 && nx == 0.0 && ny == 0.0;
-		double px = body->box.x;
-		double py = body->box.y;
-		if (!intersect)
-		{
-			if (nx < 0.0)
-				px = other->box.x - body->box.w;
-			else if (nx > 0.0)
-				px = other->box.x + other->box.w;
-			else
-				px = body->box.x + dx * t;
-
-			if (ny < 0.0)
-				py = other->box.y - body->box.h;
-			else if (ny > 0.0)
-				py = other->box.y + other->box.h;
-			else
-				py = body->box.y + dy * t;
-		}
-
-		out.push_back({other, t, nx, ny, px, py, intersect});
+		SweepHit hit;
+		hit.body = other;
+		hit.time = result.time;
+		hit.nx = result.nx;
+		hit.ny = result.ny;
+		hit.x = body->box.x + dx * result.time;
+		hit.y = body->box.y + dy * result.time;
+		hit.overlapX = result.overlapX;
+		hit.overlapY = result.overlapY;
+		hit.hasNormal = result.hasNormal;
+		hit.startedOverlapping = result.startedOverlapping;
+		out.push_back(hit);
 	}
 
 	std::sort(out.begin(), out.end(), [](const SweepHit &a, const SweepHit &b)

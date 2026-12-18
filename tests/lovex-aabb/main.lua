@@ -150,19 +150,32 @@ function love.load()
     assert(aabb.distanceSquared(a, mathx.Vec2(-3, 14)) == 9 + 16)
     assert(aabb.distanceSquared(a, mathx.Vec2(5, 5)) == 0)
 
-    -- sweep and raycast
-    local t, normal = aabb.sweep(aabb.AABB(0, 0, 10, 10), aabb.AABB(20, 0, 10, 10), mathx.Vec2(30, 0))
+    -- pure sweep: closed earliest intersection with rich contact data
+    local t, normal, ox, oy, started = aabb.sweep(aabb.AABB(0, 0, 10, 10), aabb.AABB(20, 0, 10, 10), mathx.Vec2(30, 0))
     assert(near(t, 10 / 30) and normal.x == -1 and normal.y == 0)
+    assert(ox == 0 and oy == 10 and not started)
     assert(aabb.sweep(aabb.AABB(0, 0, 10, 10), aabb.AABB(20, 20, 10, 10), mathx.Vec2(5, 0)) == nil)
-    local ov_t, ov_n = aabb.sweep(aabb.AABB(0, 0, 10, 10), aabb.AABB(5, 0, 10, 10), mathx.Vec2(5, 0))
-    assert(ov_t == 0 and ov_n.x == 0 and ov_n.y == 0)
-    -- touching a floor and moving sideways does not collide
-    assert(aabb.sweep(aabb.AABB(0, 0, 10, 10), aabb.AABB(0, 10, 50, 10), mathx.Vec2(5, 0)) == nil)
+
+    -- true overlap at t = 0 has both overlaps and no unique normal
+    local ov_t, ov_n, ov_ox, ov_oy, ov_started = aabb.sweep(aabb.AABB(0, 0, 10, 10), aabb.AABB(5, 0, 10, 10), mathx.Vec2(5, 0))
+    assert(ov_t == 0 and ov_n == nil and ov_ox == 5 and ov_oy == 10 and ov_started)
+
+    -- touching a floor and moving sideways is a t = 0 support contact, not a miss
+    local touch_t, touch_n, touch_ox, touch_oy, touch_started = aabb.sweep(aabb.AABB(0, 0, 10, 10), aabb.AABB(0, 10, 50, 10), mathx.Vec2(5, 0))
+    assert(touch_t == 0 and touch_n.x == 0 and touch_n.y == -1)
+    assert(touch_ox == 10 and touch_oy == 0 and not touch_started)
+
     -- pressing into the floor gives a contact at t = 0
-    local fl_t, fl_n = aabb.sweep(aabb.AABB(0, 0, 10, 10), aabb.AABB(0, 10, 50, 10), mathx.Vec2(0, 5))
-    assert(fl_t == 0 and fl_n.x == 0 and fl_n.y == -1)
-    local land_t, land_n = aabb.sweep(aabb.AABB(0, 0, 10, 10), aabb.AABB(0, 20, 50, 10), mathx.Vec2(0, 10))
-    assert(land_t == 1 and land_n.x == 0 and land_n.y == -1)
+    local fl_t, fl_n, fl_ox, fl_oy = aabb.sweep(aabb.AABB(0, 0, 10, 10), aabb.AABB(0, 10, 50, 10), mathx.Vec2(0, 5))
+    assert(fl_t == 0 and fl_n.x == 0 and fl_n.y == -1 and fl_ox == 10 and fl_oy == 0)
+    local land_t, land_n, land_ox, land_oy = aabb.sweep(aabb.AABB(0, 0, 10, 10), aabb.AABB(0, 20, 50, 10), mathx.Vec2(0, 10))
+    assert(land_t == 1 and land_n.x == 0 and land_n.y == -1 and land_ox == 10 and land_oy == 0)
+
+    -- exact corner contacts have no face normal
+    local corner_t, corner_n, corner_ox, corner_oy = aabb.sweep(aabb.AABB(0, 0, 10, 10), aabb.AABB(20, 20, 10, 10), mathx.Vec2(20, 20))
+    assert(near(corner_t, 0.5) and corner_n == nil and corner_ox == 0 and corner_oy == 0)
+    local startCorner_t, startCorner_n, startCorner_ox, startCorner_oy = aabb.sweep(aabb.AABB(0, 0, 10, 10), aabb.AABB(10, 10, 10, 10), mathx.Vec2(1, 1))
+    assert(startCorner_t == 0 and startCorner_n == nil and startCorner_ox == 0 and startCorner_oy == 0)
 
     local rt, rn = aabb.raycast(aabb.AABB(20, 0, 10, 10), mathx.Vec2(0, 5), mathx.Vec2(1, 0), 100)
     assert(rt == 20 and rn.x == -1 and rn.y == 0)
@@ -199,18 +212,23 @@ function love.load()
     assert(near(pb.x, -1.5) and near(pb.y, -1))
     player:setPosition(0, 2)
 
-    local moved, hits = world:move(player, mathx.Vec2(32, 0))
-    assert(near(moved.x, 29) and moved.y == 0)
-    assert(#hits == 1 and hits[1].body == wall and hits[1].normal.x == -1 and near(hits[1].time, 29 / 32))
-    assert(player:getBox().x == 29)
+    -- non-mutating swept query for one body against the world
+    local whits = player:query(mathx.Vec2(32, 0))
+    assert(#whits == 1)
+    local wallHit = whits[1]
+    assert(wallHit.body == wall and near(wallHit.time, 29 / 32))
+    assert(wallHit.normal.x == -1 and wallHit.normal.y == 0)
+    assert(wallHit.overlapX == 0 and wallHit.overlapY == 2 and not wallHit.startedOverlapping)
+    assert(near(wallHit.position.x, 29) and wallHit.position.y == 2)
+    assert(player:getBox().x == 0, "query must not move the body")
 
-    -- bodies from another world are rejected without scanning this world
+    -- bodies from another world are rejected by mutation APIs
     local foreignWorld = nw({ cellSize = 16 })
     local foreignBody = foreignWorld:newBody(aabb.AABB(0, 0, 10, 10), { layer = PLAYER })
-    expectError(function() world:move(foreignBody, mathx.Vec2(1, 0)) end, "another World")
     expectError(function() world:remove(foreignBody) end, "another World")
+    expectError(function() world:move(player, mathx.Vec2(1, 0)) end, "move")
 
-    -- body:query sweeps without moving and reports contact details
+    -- body:query reports overlaps and supports multiple simultaneous hits
     local qworld = nw({ cellSize = 16 })
     local qplayer = qworld:newBody(aabb.AABB(0, 0, 10, 10), { layer = PLAYER, mask = WORLD })
     local qwall = qworld:newBody(aabb.AABB(30, 0, 10, 10), { layer = WORLD, mask = PLAYER })
@@ -221,54 +239,125 @@ function love.load()
     local qhit = qhits[1]
     assert(qhit.body == qwall and near(qhit.time, 0.5))
     assert(qhit.normal.x == -1 and qhit.normal.y == 0)
-    assert(qhit.position.x == 20 and qhit.position.y == 0 and not qhit.intersect)
+    assert(qhit.position.x == 20 and qhit.position.y == 0)
+    assert(qhit.overlapX == 0 and qhit.overlapY == 10 and not qhit.startedOverlapping)
     assert(qplayer:getBox().x == 0, "query must not move the body")
 
     local withTrigger = qplayer:query(mathx.Vec2(40, 0), TRIGGER | WORLD)
     assert(#withTrigger == 2)
-    assert(withTrigger[1].body == qcloud and withTrigger[1].intersect)
-    assert(withTrigger[2].body == qwall)
+    assert(withTrigger[1].body == qcloud and withTrigger[1].time == 0)
+    assert(withTrigger[1].normal == nil and withTrigger[1].startedOverlapping)
+    assert(withTrigger[1].overlapX == 5 and withTrigger[1].overlapY == 10)
+    assert(withTrigger[2].body == qwall and near(withTrigger[2].time, 0.5))
 
     qplayer:setEnabled(false)
     assert(#qplayer:query(mathx.Vec2(40, 0)) == 0)
     qplayer:setEnabled(true)
 
-    -- default move stops at the first contact; sliding is opt-in
-    local floor = world:newBody(aabb.AABB(0, 100, 200, 10), { layer = WORLD, mask = PLAYER })
-    assert(floor.layer == WORLD)
-    local body = world:newBody(aabb.AABB(0, 0, 10, 10), { layer = PLAYER, mask = WORLD })
-    local stopped, stopHits = world:move(body, mathx.Vec2(20, 100))
-    assert(stopHits and #stopHits == 1 and near(stopped.x, 18) and near(stopped.y, 90))
-    assert(near(stopHits[1].time, 0.9) and stopHits[1].normal.x == 0 and stopHits[1].normal.y == -1)
+    -- seam case: resting flush on box 1 and sliding toward box 2.
+    -- Box 1 is a support face; box 2 is only a corner touch with no normal.
+    local seamWorld = nw({ cellSize = 16 })
+    seamWorld:newBody(aabb.AABB(0, 0, 10, 10), { layer = WORLD, mask = PLAYER })
+    local seamBox2 = seamWorld:newBody(aabb.AABB(10, 0, 10, 10), { layer = WORLD, mask = PLAYER })
+    local seamBody = seamWorld:newBody(aabb.AABB(0, -10, 10, 10), { layer = PLAYER, mask = WORLD })
+    local seamHits = seamBody:query(mathx.Vec2(15, 1))
+    assert(#seamHits == 2)
+    assert(seamHits[1].normal.x == 0 and seamHits[1].normal.y == -1)
+    assert(seamHits[1].overlapX == 10 and seamHits[1].overlapY == 0)
+    assert(seamHits[2].body == seamBox2 and seamHits[2].normal == nil)
+    assert(seamHits[2].time == 0 and seamHits[2].overlapX == 0 and seamHits[2].overlapY == 0)
 
-    body:setPosition(0, 0)
-    local smoved, shits = world:move(body, mathx.Vec2(20, 100), { slide = true })
-    assert(shits and #shits >= 1 and near(smoved.y, 90) and near(smoved.x, 20))
+    local seamMerged = aabb.mergeEarliest(seamHits)
+    assert(seamMerged.time == 0 and seamMerged.commonNormal == nil)
+    assert(seamMerged.overlapX == 10 and seamMerged.overlapY == 0)
+    assert(#seamMerged.hits == 2 and not seamMerged.startedOverlapping)
 
-    -- diagonal contact with a wall: no slide stops at the wall, slide keeps the tangential part
-    local slideWorld = nw({ cellSize = 16 })
-    slideWorld:newBody(aabb.AABB(50, 0, 10, 50), { layer = WORLD, mask = PLAYER })
-    local slider = slideWorld:newBody(aabb.AABB(0, 0, 10, 10), { layer = PLAYER, mask = WORLD })
-    local diagStopped, diagHits = slideWorld:move(slider, mathx.Vec2(60, 30))
-    assert(diagHits and #diagHits == 1 and near(diagStopped.x, 40) and near(diagStopped.y, 20))
+    -- falling onto two adjacent floor tiles: simultaneous equal normals
+    local twinWorld = nw({ cellSize = 16 })
+    twinWorld:newBody(aabb.AABB(0, 0, 10, 10), { layer = WORLD, mask = PLAYER })
+    twinWorld:newBody(aabb.AABB(10, 0, 10, 10), { layer = WORLD, mask = PLAYER })
+    local twinBody = twinWorld:newBody(aabb.AABB(5, -20, 10, 10), { layer = PLAYER, mask = WORLD })
+    local twinHits = twinBody:query(mathx.Vec2(0, 20))
+    assert(#twinHits == 2)
+    assert(near(twinHits[1].time, 0.5) and near(twinHits[2].time, 0.5))
+    assert(twinHits[1].normal.x == 0 and twinHits[1].normal.y == -1)
+    assert(twinHits[2].normal.x == 0 and twinHits[2].normal.y == -1)
+    assert(twinHits[1].overlapX == 5 and twinHits[1].overlapY == 0)
+    assert(twinHits[2].overlapX == 5 and twinHits[2].overlapY == 0)
+    local twinMerged = aabb.mergeEarliest(twinHits)
+    assert(near(twinMerged.time, 0.5))
+    assert(twinMerged.commonNormal.x == 0 and twinMerged.commonNormal.y == -1)
+    assert(twinMerged.overlapX == 10 and twinMerged.overlapY == 0 and #twinMerged.hits == 2)
+    assert(twinMerged.position.x == 5 and near(twinMerged.position.y, -10))
 
-    slider:setPosition(0, 0)
-    local diagSlid, diagSlideHits = slideWorld:move(slider, mathx.Vec2(60, 30), { slide = true })
-    assert(diagSlideHits and #diagSlideHits >= 1 and near(diagSlid.x, 40) and near(diagSlid.y, 30))
+    -- mergeEarliest: grouping delta, override, common normals and validation
+    local p0 = mathx.Vec2(1, 2)
+    local function sh(time, normal, ox, oy, started)
+        return {
+            body = nil,
+            time = time,
+            normal = normal,
+            position = mathx.Vec2(p0.x + time * 10, p0.y),
+            overlapX = ox or 0,
+            overlapY = oy or 0,
+            startedOverlapping = started or false,
+        }
+    end
+    assert(aabb.mergeEarliest({}) == nil)
+    local merged = aabb.mergeEarliest({
+        sh(0.5, mathx.Vec2(1, 0), 2, 10),
+        sh(0.5 + 1e-10, mathx.Vec2(1, 0), 4, 3, true),
+        sh(0.6, mathx.Vec2(0, -1), 9, 9),
+    })
+    assert(near(merged.time, 0.5) and #merged.hits == 2)
+    assert(merged.commonNormal.x == 1 and merged.commonNormal.y == 0)
+    assert(merged.overlapX == 6 and merged.overlapY == 13 and merged.startedOverlapping)
+    assert(near(merged.position.x, 6) and merged.position.y == 2)
+    local mergedExact = aabb.mergeEarliest({
+        sh(0.5, mathx.Vec2(1, 0)),
+        sh(0.5 + 1e-10, mathx.Vec2(1, 0)),
+    }, 0)
+    assert(#mergedExact.hits == 1)
+    local mergedWide = aabb.mergeEarliest({
+        sh(0.5, mathx.Vec2(1, 0)),
+        sh(0.6, mathx.Vec2(0, -1)),
+    }, 0.2)
+    assert(#mergedWide.hits == 2 and mergedWide.commonNormal == nil)
 
-    expectError(function() world:move(body, mathx.Vec2(1, 0), 5) end, "options must be a table")
-    expectError(function() world:move(body, mathx.Vec2(1, 0), { nope = true }) end, "unknown world:move setting")
-    expectError(function() world:move(body, mathx.Vec2(1, 0), { slide = "yes" }) end, "boolean")
+    expectError(function() aabb.mergeEarliest("x") end, "table")
+    expectError(function() aabb.mergeEarliest({ sh(0.5, mathx.Vec2(1, 0)) }, -1) end, "timeDelta")
+    expectError(function() aabb.mergeEarliest({ sh(0.5, mathx.Vec2(1, 0)) }, math.huge) end, "timeDelta")
+    expectError(function() aabb.mergeEarliest({ 5 }) end, "SweepHit")
+    expectError(function() aabb.mergeEarliest({ { time = 0.5 } }) end, "overlapX")
 
-    -- layers and masks are symmetric
+    expectError(function()
+        local h = sh(0.5, nil)
+        h.position = 5
+        aabb.mergeEarliest({ h })
+    end, "position")
+    expectError(function() aabb.mergeEarliest({ sh(0.5, 5) }) end, "normal")
+
+    -- large body query
+    local big = world:newBody(aabb.AABB(0, 300, 500, 10), { layer = WORLD, mask = PLAYER })
+    local drop = world:newBody(aabb.AABB(10, 250, 4, 4), { layer = PLAYER, mask = WORLD })
+    local dropHits = drop:query(mathx.Vec2(0, 100))
+    assert(#dropHits == 1 and dropHits[1].body == big and near(dropHits[1].time, 46 / 100))
+    assert(dropHits[1].normal.y == -1 and dropHits[1].overlapX == 4 and dropHits[1].overlapY == 0)
+
+    -- long paths fall back to scanning every body
+    local far = nw({ cellSize = 16, longPathMinCells = 4 })
+    local farWall = far:newBody(aabb.AABB(3000, 0, 10, 10), { layer = WORLD, mask = PLAYER })
+    local rover = far:newBody(aabb.AABB(0, 0, 2, 2), { layer = PLAYER, mask = WORLD })
+    local farHits = rover:query(mathx.Vec2(4000, 0))
+    assert(#farHits == 1 and farHits[1].body == farWall and near(farHits[1].time, 2998 / 4000))
+
+    -- layer filtering uses the moving mask against other bodies' layers
     local enemy = world:newBody(aabb.AABB(100, 40, 10, 10), { layer = ENEMY, mask = PLAYER })
     local ghost = world:newBody(aabb.AABB(0, 40, 5, 5), { layer = PLAYER, mask = WORLD })
-    local gmove, ghits = world:move(ghost, mathx.Vec2(100, 0))
-    assert(ghits == nil and near(gmove.x, 100), "player without ENEMY in mask passes through")
-    ghost:setPosition(0, 40)
+    assert(#ghost:query(mathx.Vec2(100, 0)) == 0, "player without ENEMY in mask skips it")
     ghost.mask = WORLD | ENEMY
-    local gmove2, ghits2 = world:move(ghost, mathx.Vec2(100, 0))
-    assert(ghits2 and #ghits2 == 1 and near(gmove2.x, 95), "mutual mask stops the move")
+    local ghostHits = ghost:query(mathx.Vec2(100, 0))
+    assert(#ghostHits == 1 and ghostHits[1].body == enemy and near(ghostHits[1].time, 95 / 100))
     assert(enemy:isDestroyed() == false)
 
     -- query respects layers, masks and enabled
@@ -283,19 +372,6 @@ function love.load()
     assert(#world:query(aabb.AABB(0, 0, 50, 50), TRIGGER) == 0)
     trigger:setEnabled(true)
     assert(#world:query(aabb.AABB(0, 0, 50, 50), TRIGGER) == 1)
-
-    -- large body sits in the large list and still collides
-    local big = world:newBody(aabb.AABB(0, 300, 500, 10), { layer = WORLD, mask = PLAYER })
-    local drop = world:newBody(aabb.AABB(10, 250, 4, 4), { layer = PLAYER, mask = WORLD })
-    local dmoved, dhits = world:move(drop, mathx.Vec2(0, 100))
-    assert(dhits and #dhits == 1 and dhits[1].body == big and near(dmoved.y, 46))
-
-    -- long paths fall back to scanning every body
-    local far = nw({ cellSize = 16, longPathMinCells = 4 })
-    local farWall = far:newBody(aabb.AABB(3000, 0, 10, 10), { layer = WORLD, mask = PLAYER })
-    local rover = far:newBody(aabb.AABB(0, 0, 2, 2), { layer = PLAYER, mask = WORLD })
-    local fmoved, fhits = far:move(rover, mathx.Vec2(4000, 0))
-    assert(fhits and fhits[1].body == farWall and near(fmoved.x, 2998))
 
     -- raycast returns the nearest matching body
     local rayWorld = nw({ cellSize = 16 })
@@ -326,24 +402,29 @@ function love.load()
     world:clear()
     assert(world:getBodyCount() == 0 and wall:isDestroyed())
 
-    -- starting an overlap reports time 0 with a zero normal and does not move the body
+    -- starting an overlap reports both overlaps and no unique normal, without moving
     local ovWorld = nw({ cellSize = 16 })
     local ovA = ovWorld:newBody(aabb.AABB(0, 0, 10, 10), { layer = PLAYER, mask = WORLD })
-    ovWorld:newBody(aabb.AABB(5, 0, 10, 10), { layer = WORLD, mask = PLAYER })
-    local ovMoved, ovHits = ovWorld:move(ovA, mathx.Vec2(20, 0))
-    assert(ovMoved.x == 0 and ovHits and #ovHits == 1)
-    assert(ovHits[1].time == 0 and ovHits[1].normal.x == 0 and ovHits[1].normal.y == 0)
+    local ovB = ovWorld:newBody(aabb.AABB(5, 0, 10, 10), { layer = WORLD, mask = PLAYER })
+    local ovHits = ovA:query(mathx.Vec2(20, 0))
+    assert(#ovHits == 1 and ovHits[1].body == ovB)
+    assert(ovHits[1].time == 0 and ovHits[1].normal == nil)
+    assert(ovHits[1].startedOverlapping and ovHits[1].overlapX == 5 and ovHits[1].overlapY == 10)
+    assert(ovA:getBox().x == 0 and ovA:getBox().y == 0)
 
-    -- a disabled body still moves but collides with nothing
+    -- disabled querying body or disabled targets are excluded
     local disWorld = nw({ cellSize = 16 })
     local disMover = disWorld:newBody(aabb.AABB(0, 0, 5, 5), { layer = PLAYER, mask = WORLD })
-    disWorld:newBody(aabb.AABB(10, 0, 5, 5), { layer = WORLD, mask = PLAYER })
+    local disTarget = disWorld:newBody(aabb.AABB(10, 0, 5, 5), { layer = WORLD, mask = PLAYER })
     disMover:setEnabled(false)
-    local disMoved, disHits = disWorld:move(disMover, mathx.Vec2(20, 0))
-    assert(disHits == nil and near(disMoved.x, 20))
+    assert(#disMover:query(mathx.Vec2(20, 0)) == 0)
     assert(#disWorld:query(aabb.AABB(0, 0, 100, 100), PLAYER) == 0)
     disMover:setEnabled(true)
     assert(#disWorld:query(aabb.AABB(0, 0, 100, 100), PLAYER) == 1)
+    disTarget:setEnabled(false)
+    assert(#disMover:query(mathx.Vec2(20, 0)) == 0)
+    disTarget:setEnabled(true)
+    assert(#disMover:query(mathx.Vec2(20, 0)) == 1)
 
     -- omitted grid settings use the built-in defaults
     local defaultWorld = nw()

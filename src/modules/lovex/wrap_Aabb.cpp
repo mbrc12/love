@@ -9,9 +9,11 @@
 #include "math/Transform.h"
 
 // STD
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 
 namespace love
 {
@@ -432,15 +434,21 @@ int w_sweep(lua_State *L)
 	const Aabb *moving = checkRawAabb(L, 1);
 	const Aabb *stationary = checkRawAabb(L, 2);
 	const Vec2 *velocity = checkVec2(L, 3);
-	double t, nx, ny;
-	if (!aabbSweep(*moving, *stationary, velocity->x, velocity->y, t, nx, ny))
+	AabbSweepResult result;
+	if (!aabbSweepDetailed(*moving, *stationary, velocity->x, velocity->y, result))
 	{
 		lua_pushnil(L);
 		return 1;
 	}
-	lua_pushnumber(L, t);
-	pushVec2(L, Vec2(nx, ny));
-	return 2;
+	lua_pushnumber(L, result.time);
+	if (result.hasNormal)
+		pushVec2(L, Vec2(result.nx, result.ny));
+	else
+		lua_pushnil(L);
+	lua_pushnumber(L, result.overlapX);
+	lua_pushnumber(L, result.overlapY);
+	lua_pushboolean(L, result.startedOverlapping);
+	return 5;
 }
 
 int w_raycast(lua_State *L)
@@ -607,61 +615,6 @@ int w_World_getBodyCount(lua_State *L)
 {
 	lua_pushinteger(L, checkWorld(L, 1)->getBodyCount());
 	return 1;
-}
-
-int w_World_move(lua_State *L)
-{
-	World *world = checkWorld(L, 1);
-	Body *body = checkLiveBody(L, 2);
-	if (!world->owns(body))
-		return luaL_error(L, "Body belongs to another World");
-	const Vec2 *delta = checkVec2(L, 3);
-
-	bool slide = false;
-	if (lua_gettop(L) >= 4 && !lua_isnil(L, 4))
-	{
-		if (!lua_istable(L, 4))
-			return luaL_error(L, "world:move options must be a table");
-		lua_pushnil(L);
-		while (lua_next(L, 4) != 0)
-		{
-			if (lua_type(L, -2) != LUA_TSTRING || std::strcmp(lua_tostring(L, -2), "slide") != 0)
-			{
-				const char *key = lua_tostring(L, -2);
-				return luaL_error(L, "unknown world:move setting '%s'", key != nullptr ? key : "?");
-			}
-			lua_pop(L, 1);
-		}
-		lua_getfield(L, 4, "slide");
-		if (!lua_isnil(L, -1))
-		{
-			if (lua_type(L, -1) != LUA_TBOOLEAN)
-				return luaL_error(L, "world:move setting 'slide' must be a boolean");
-			slide = lua_toboolean(L, -1) != 0;
-		}
-		lua_pop(L, 1);
-	}
-
-	World::MoveResult result = world->move(body, delta->x, delta->y, slide);
-	pushVec2(L, Vec2(result.movedX, result.movedY));
-
-	if (result.hits.empty())
-		return 1;
-
-	lua_createtable(L, (int) result.hits.size(), 0);
-	for (size_t i = 0; i < result.hits.size(); i++)
-	{
-		const World::Hit &hit = result.hits[i];
-		lua_createtable(L, 0, 3);
-		luax_pushtype(L, hit.body);
-		lua_setfield(L, -2, "body");
-		pushVec2(L, Vec2(hit.nx, hit.ny));
-		lua_setfield(L, -2, "normal");
-		lua_pushnumber(L, hit.time);
-		lua_setfield(L, -2, "time");
-		lua_rawseti(L, -2, (int) i + 1);
-	}
-	return 2;
 }
 
 int w_World_query(lua_State *L)
@@ -905,17 +858,24 @@ int w_Body_query(lua_State *L)
 	for (size_t i = 0; i < hits.size(); i++)
 	{
 		const World::SweepHit &hit = hits[i];
-		lua_createtable(L, 0, 5);
+		lua_createtable(L, 0, 8);
 		luax_pushtype(L, hit.body);
 		lua_setfield(L, -2, "body");
-		pushVec2(L, Vec2(hit.nx, hit.ny));
-		lua_setfield(L, -2, "normal");
 		lua_pushnumber(L, hit.time);
 		lua_setfield(L, -2, "time");
+		if (hit.hasNormal)
+		{
+			pushVec2(L, Vec2(hit.nx, hit.ny));
+			lua_setfield(L, -2, "normal");
+		}
 		pushVec2(L, Vec2(hit.x, hit.y));
 		lua_setfield(L, -2, "position");
-		lua_pushboolean(L, hit.intersect);
-		lua_setfield(L, -2, "intersect");
+		lua_pushnumber(L, hit.overlapX);
+		lua_setfield(L, -2, "overlapX");
+		lua_pushnumber(L, hit.overlapY);
+		lua_setfield(L, -2, "overlapY");
+		lua_pushboolean(L, hit.startedOverlapping);
+		lua_setfield(L, -2, "startedOverlapping");
 		lua_rawseti(L, -2, (int) i + 1);
 	}
 	return 1;
@@ -924,6 +884,209 @@ int w_Body_query(lua_State *L)
 int w_Body_isDestroyed(lua_State *L)
 {
 	lua_pushboolean(L, luax_checktype<Body>(L, 1)->isDestroyed());
+	return 1;
+}
+
+// --- mergeEarliest ---------------------------------------------------------------------------
+
+namespace
+{
+
+struct MergeHit
+{
+	double time = 0.0;
+	double overlapX = 0.0;
+	double overlapY = 0.0;
+	bool startedOverlapping = false;
+	bool hasNormal = false;
+	Vec2 normal;
+	Vec2 position;
+};
+
+double checkFiniteNumberField(lua_State *L, int tableIdx, const char *key, int hitIndex, double minValue)
+{
+	lua_getfield(L, tableIdx, key);
+	if (lua_type(L, -1) != LUA_TNUMBER)
+	{
+		lua_pop(L, 1);
+		luaL_error(L, "mergeEarliest hits[%d].%s must be a number", hitIndex, key);
+		return 0.0;
+	}
+	double value = lua_tonumber(L, -1);
+	lua_pop(L, 1);
+	if (!std::isfinite(value) || value < minValue)
+	{
+		luaL_error(L, "mergeEarliest hits[%d].%s must be a finite number >= %g", hitIndex, key, minValue);
+		return 0.0;
+	}
+	return value;
+}
+
+} // namespace
+
+int w_mergeEarliest(lua_State *L)
+{
+	if (!lua_istable(L, 1))
+		return luaL_error(L, "mergeEarliest hits must be a table");
+
+	double delta = 1e-9;
+	if (lua_gettop(L) >= 2 && !lua_isnil(L, 2))
+	{
+		if (lua_type(L, 2) != LUA_TNUMBER)
+			return luaL_error(L, "mergeEarliest timeDelta must be a non-negative finite number");
+		delta = lua_tonumber(L, 2);
+		if (!std::isfinite(delta) || delta < 0.0)
+			return luaL_error(L, "mergeEarliest timeDelta must be a non-negative finite number");
+	}
+
+	lua_Integer rawCount = lua_rawlen(L, 1);
+	if (rawCount == 0)
+	{
+		lua_pushnil(L);
+		return 1;
+	}
+	if (rawCount < 0 || rawCount > 1000000000)
+		return luaL_error(L, "mergeEarliest hits array is too large");
+
+	size_t count = (size_t) rawCount;
+	std::vector<MergeHit> parsed;
+	parsed.reserve(count);
+	double minTime = std::numeric_limits<double>::infinity();
+
+	for (size_t i = 0; i < count; i++)
+	{
+		lua_rawgeti(L, 1, (lua_Integer) i + 1);
+		if (!lua_istable(L, -1))
+		{
+			lua_pop(L, 1);
+			return luaL_error(L, "mergeEarliest hits[%d] must be a SweepHit table", (int) i + 1);
+		}
+		int tableIdx = lua_gettop(L);
+		MergeHit h;
+		h.time = checkFiniteNumberField(L, tableIdx, "time", (int) i + 1, 0.0);
+		h.overlapX = checkFiniteNumberField(L, tableIdx, "overlapX", (int) i + 1, 0.0);
+		h.overlapY = checkFiniteNumberField(L, tableIdx, "overlapY", (int) i + 1, 0.0);
+
+		lua_getfield(L, tableIdx, "position");
+		if (!isVec2(L, -1))
+		{
+			lua_pop(L, 1);
+			lua_pop(L, 1);
+			return luaL_error(L, "mergeEarliest hits[%d].position must be a Vec2", (int) i + 1);
+		}
+		h.position = *checkVec2(L, -1);
+		lua_pop(L, 1);
+
+		lua_getfield(L, tableIdx, "normal");
+		if (!lua_isnil(L, -1))
+		{
+			if (!isVec2(L, -1))
+			{
+				lua_pop(L, 1);
+				lua_pop(L, 1);
+				return luaL_error(L, "mergeEarliest hits[%d].normal must be a Vec2 or nil", (int) i + 1);
+			}
+			h.normal = *checkVec2(L, -1);
+			h.hasNormal = true;
+		}
+		lua_pop(L, 1);
+
+		lua_getfield(L, tableIdx, "startedOverlapping");
+		if (!lua_isnil(L, -1))
+		{
+			if (lua_type(L, -1) != LUA_TBOOLEAN)
+			{
+				lua_pop(L, 1);
+				lua_pop(L, 1);
+				return luaL_error(L, "mergeEarliest hits[%d].startedOverlapping must be a boolean", (int) i + 1);
+			}
+			h.startedOverlapping = lua_toboolean(L, -1) != 0;
+		}
+		lua_pop(L, 1);
+
+		lua_pop(L, 1); // hit table
+		minTime = std::min(minTime, h.time);
+		parsed.push_back(h);
+	}
+
+	double cutoff = minTime + delta;
+	std::vector<size_t> cluster;
+	std::vector<int> clusterIndices;
+	cluster.reserve(parsed.size());
+	clusterIndices.reserve(parsed.size());
+	double overlapX = 0.0, overlapY = 0.0;
+	bool startedOverlapping = false;
+	bool haveEarliestPosition = false;
+	Vec2 position;
+	bool commonNormal = true;
+	bool haveCommonNormal = false;
+	Vec2 normal;
+
+	for (size_t i = 0; i < parsed.size(); i++)
+	{
+		const MergeHit &h = parsed[i];
+		if (h.time > cutoff)
+			continue;
+		cluster.push_back(i);
+		clusterIndices.push_back((int) i + 1);
+		overlapX += h.overlapX;
+		overlapY += h.overlapY;
+		startedOverlapping = startedOverlapping || h.startedOverlapping;
+		if (!haveEarliestPosition && h.time == minTime)
+		{
+			position = h.position;
+			haveEarliestPosition = true;
+		}
+		if (!h.hasNormal)
+		{
+			commonNormal = false;
+		}
+		else if (!haveCommonNormal)
+		{
+			normal = h.normal;
+			haveCommonNormal = true;
+		}
+		else if (h.normal.x != normal.x || h.normal.y != normal.y)
+		{
+			commonNormal = false;
+		}
+	}
+	if (!haveEarliestPosition)
+	{
+		for (size_t idx : cluster)
+		{
+			position = parsed[idx].position;
+			break;
+		}
+	}
+	if (!haveCommonNormal)
+		commonNormal = false;
+
+	lua_createtable(L, 0, 8);
+	int outIdx = lua_gettop(L);
+	lua_pushnumber(L, minTime);
+	lua_setfield(L, outIdx, "time");
+	pushVec2(L, position);
+	lua_setfield(L, outIdx, "position");
+	lua_pushnumber(L, overlapX);
+	lua_setfield(L, outIdx, "overlapX");
+	lua_pushnumber(L, overlapY);
+	lua_setfield(L, outIdx, "overlapY");
+	lua_pushboolean(L, startedOverlapping);
+	lua_setfield(L, outIdx, "startedOverlapping");
+	if (commonNormal)
+	{
+		pushVec2(L, normal);
+		lua_setfield(L, outIdx, "commonNormal");
+	}
+
+	lua_createtable(L, (int) cluster.size(), 0);
+	for (size_t j = 0; j < cluster.size(); j++)
+	{
+		lua_rawgeti(L, 1, clusterIndices[j]);
+		lua_rawseti(L, -2, (int) j + 1);
+	}
+	lua_setfield(L, outIdx, "hits");
 	return 1;
 }
 
@@ -944,6 +1107,7 @@ const luaL_Reg aabbFunctions[] = {
 	{"distanceSquared", w_distanceSquared},
 	{"sweep", w_sweep},
 	{"raycast", w_raycast},
+	{"mergeEarliest", w_mergeEarliest},
 	{0, 0}
 };
 
@@ -952,7 +1116,6 @@ const luaL_Reg worldFunctions[] = {
 	{"remove", w_World_remove},
 	{"clear", w_World_clear},
 	{"getBodyCount", w_World_getBodyCount},
-	{"move", w_World_move},
 	{"query", w_World_query},
 	{"raycast", w_World_raycast},
 	{"debugDraw", w_World_debugDraw},

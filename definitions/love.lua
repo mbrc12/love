@@ -18620,11 +18620,15 @@ function lovex.aabb.closestPoint(box, point) end
 ---@return number distanceSquared
 function lovex.aabb.distanceSquared(box, point) end
 
+---Earliest closed intersection of moving and stationary over displacement velocity (time fraction in 0..1). Returns nil when they never intersect. normal is present only for a unique face hit; it is nil for corner contacts and started overlaps. overlapX/overlapY are the interval intersection lengths at the hit time.
 ---@param moving lovex.aabb.AABB
 ---@param stationary lovex.aabb.AABB
 ---@param velocity lovex.math.Vec2
 ---@return number|nil time
 ---@return lovex.math.Vec2|nil normal
+---@return number|nil overlapX
+---@return number|nil overlapY
+---@return boolean|nil startedOverlapping
 function lovex.aabb.sweep(moving, stationary, velocity) end
 
 ---@param box lovex.aabb.AABB
@@ -18635,9 +18639,31 @@ function lovex.aabb.sweep(moving, stationary, velocity) end
 ---@return lovex.math.Vec2|nil normal
 function lovex.aabb.raycast(box, origin, direction, maxTime) end
 
----Options for world:move.
----@class lovex.aabb.MoveSettings
----@field slide? boolean Continue moving along contact tangents for up to eight slide steps. Default false (stop at the first contact).
+---One swept body contact returned by lovex.aabb.Body:query. All hits are sorted by (time, internal creation serial). Query does not select a hit, resolve it, or move the body.
+---@class lovex.aabb.SweepHit
+---@field body lovex.aabb.Body The other body.
+---@field time number Fraction of the displacement, in 0..1.
+---@field normal? lovex.math.Vec2 Outward face normal when the contact is a unique face hit. Absent/nil for corner contacts and started overlaps.
+---@field position lovex.math.Vec2 Moving body's top-left at time.
+---@field overlapX number Interval intersection length on x at time; 0 for a face boundary or corner.
+---@field overlapY number Interval intersection length on y at time; 0 for a face boundary or corner.
+---@field startedOverlapping boolean True when both overlapX and overlapY were positive at time 0.
+
+---A convenience summary of the earliest SweepHit cluster returned by lovex.aabb.mergeEarliest.
+---@class lovex.aabb.MergedSweepHit
+---@field time number Earliest hit time in the cluster.
+---@field position lovex.math.Vec2 Position from the earliest hit.
+---@field commonNormal? lovex.math.Vec2 Present only when every clustered hit has the same non-nil face normal.
+---@field overlapX number Combined overlap length: sum of overlapX across clustered hits.
+---@field overlapY number Combined overlap length: sum of overlapY across clustered hits.
+---@field startedOverlapping boolean True if any clustered hit started overlapping.
+---@field hits lovex.aabb.SweepHit[] Clustered hits in original array order.
+
+---Merges the earliest cluster of SweepHit entries into one summary. timeDelta is an optional non-negative finite grouping window in displacement-fraction units (default 1e-9); hits with time <= minTime + timeDelta are clustered. Returns nil for an empty array. overlapX/overlapY are sums of the clustered hits' original overlap lengths. All supplied entries must have finite numeric time, overlapX and overlapY, a Vec2 position, and optional Vec2 normal / boolean startedOverlapping fields.
+---@param hits lovex.aabb.SweepHit[] Hit array, normally from Body:query.
+---@param timeDelta? number Grouping window in 0..1 displacement-fraction units. Default 1e-9.
+---@return lovex.aabb.MergedSweepHit|nil merged
+function lovex.aabb.mergeEarliest(hits, timeDelta) end
 
 ---A world of AABB bodies with a selectable grid or BVH broadphase.
 ---@class lovex.aabb.World
@@ -18656,14 +18682,6 @@ function LovexAabbWorld:clear() end
 
 ---@return integer
 function LovexAabbWorld:getBodyCount() end
-
----Sweeps a body by displacement. By default it stops at the first contact; set settings.slide to continue along contact tangents for up to eight slide steps. Returns moved displacement and a hit list only when it collides.
----@param body lovex.aabb.Body
----@param displacement lovex.math.Vec2
----@param settings? lovex.aabb.MoveSettings
----@return lovex.math.Vec2 moved
----@return lovex.aabb.Hit[]|nil hits
-function LovexAabbWorld:move(body, displacement, settings) end
 
 ---@param box lovex.aabb.AABB
 ---@param mask? integer
@@ -18713,18 +18731,6 @@ function lovex.aabb.newWorld(settings) end
 ---@field mask? integer Collision mask bits. Default 0xFFFFFFFF.
 ---@field enabled? boolean Default true.
 
----@class lovex.aabb.Hit
----@field body lovex.aabb.Body
----@field normal lovex.math.Vec2
----@field time number Fraction of the swept step, in 0..1.
-
----@class lovex.aabb.BodyQueryHit
----@field body lovex.aabb.Body The other body.
----@field normal lovex.math.Vec2 Contact normal pointing away from the other body.
----@field time number Fraction of the swept step, in 0..1.
----@field position lovex.math.Vec2 Moving body's top-left at contact.
----@field intersect boolean True when the bodies already overlap at time 0.
-
 ---A body in an AABB world. The box is stored inline.
 ---@class lovex.aabb.Body
 ---@field layer integer
@@ -18761,10 +18767,10 @@ function LovexAabbBody:setCenter(center, y) end
 ---@param box lovex.aabb.AABB
 function LovexAabbBody:setBox(box) end
 
----Sweeps this body without moving it and returns contacts sorted by time.
+---Sweeps this body without moving it and returns every contact whose closed boxes intersect during the displacement, sorted by (time, internal creation serial). Initial touches and overlaps are reported at time 0. Uses the body's box and tests the moving mask against other bodies' layers; the optional mask overrides only the moving side's mask. Does not move the body or resolve contacts.
 ---@param displacement lovex.math.Vec2
 ---@param mask? integer Override the moving body's mask for this query.
----@return lovex.aabb.BodyQueryHit[]
+---@return lovex.aabb.SweepHit[]
 function LovexAabbBody:query(displacement, mask) end
 
 function LovexAabbBody:destroy() end

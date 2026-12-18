@@ -143,35 +143,88 @@ inline Aabb aabbFromVecs(const Vec2 &pos, const Vec2 &size)
 	return Aabb(pos.x, pos.y, size.x, size.y);
 }
 
-// Swept AABB: moving box translated by (vx, vy) over one step against a stationary box.
-// Returns the first touch as a fraction of the velocity in [0, 1] and the contact normal
-// pointing away from the stationary box. Boxes that already overlap return time 0 and a
-// zero normal.
-inline bool aabbSweep(const Aabb &moving, const Aabb &stationary, double vx, double vy,
-	double &time, double &nx, double &ny)
+// Swept AABB result. Coordinates of the moving box at the hit time are
+// (moving.x + vx * time, moving.y + vy * time). Overlaps are non-negative
+// interval intersection lengths at that time. hasNormal is false for corner
+// contacts and started overlaps, where there is no unique face normal.
+struct AabbSweepResult
 {
-	if (moving.overlaps(stationary))
+	bool hit = false;
+	bool hasNormal = false;
+	bool startedOverlapping = false;
+	double time = 0.0;
+	double nx = 0.0;
+	double ny = 0.0;
+	double overlapX = 0.0;
+	double overlapY = 0.0;
+};
+
+inline double aabbOverlapX(const Aabb &a, const Aabb &b)
+{
+	return std::min(a.x + a.w, b.x + b.w) - std::max(a.x, b.x);
+}
+
+inline double aabbOverlapY(const Aabb &a, const Aabb &b)
+{
+	return std::min(a.y + a.h, b.y + b.h) - std::max(a.y, b.y);
+}
+
+// Earliest time in [0, 1] at which the closed boxes intersect, including a
+// touching or already-overlapping start at time 0. Returns false when no such
+// time exists. A face normal is reported only for a unique face contact; corner
+// contacts and started overlaps report no normal. overlapX/overlapY are the
+// intersection lengths at the reported time (0 for a face boundary or corner).
+inline bool aabbSweepDetailed(const Aabb &moving, const Aabb &stationary,
+	double vx, double vy, AabbSweepResult &out)
+{
+	out = AabbSweepResult();
+
+	// Closed intersection at t = 0: overlap or boundary contact.
+	double ox0 = aabbOverlapX(moving, stationary);
+	double oy0 = aabbOverlapY(moving, stationary);
+	if (ox0 >= 0.0 && oy0 >= 0.0)
 	{
-		time = 0.0;
-		nx = 0.0;
-		ny = 0.0;
+		out.hit = true;
+		out.time = 0.0;
+		out.overlapX = std::max(0.0, ox0);
+		out.overlapY = std::max(0.0, oy0);
+		out.startedOverlapping = (ox0 > 0.0 && oy0 > 0.0);
+		if (!out.startedOverlapping)
+		{
+			if (ox0 > 0.0 && oy0 <= 0.0)
+			{
+				double ac = moving.y + moving.h * 0.5;
+				double bc = stationary.y + stationary.h * 0.5;
+				out.hasNormal = true;
+				out.nx = 0.0;
+				out.ny = ac < bc ? -1.0 : 1.0;
+			}
+			else if (oy0 > 0.0 && ox0 <= 0.0)
+			{
+				double ac = moving.x + moving.w * 0.5;
+				double bc = stationary.x + stationary.w * 0.5;
+				out.hasNormal = true;
+				out.nx = ac < bc ? -1.0 : 1.0;
+				out.ny = 0.0;
+			}
+		}
 		return true;
 	}
 
 	if (vx == 0.0 && vy == 0.0)
 		return false;
 
-	// Minkowski sum: grow the stationary box by the moving box and sweep a point at the
-	// moving box's corner through it.
+	// Minkowski difference: grow the stationary box by the moving box and sweep
+	// the moving box's top-left point through the resulting closed box.
 	double ex1 = stationary.x - moving.w;
 	double ex2 = stationary.x + stationary.w;
 	double ey1 = stationary.y - moving.h;
 	double ey2 = stationary.y + stationary.h;
 
 	const double INF = std::numeric_limits<double>::infinity();
-	double tEnter = -INF;
-	double tExit = INF;
-	double entryX = 0.0, entryY = 0.0;
+	double tEnterX = -INF, tEnterY = -INF;
+	double tExitX = INF, tExitY = INF;
+	double normalX = 0.0, normalY = 0.0;
 
 	if (vx == 0.0)
 	{
@@ -182,19 +235,11 @@ inline bool aabbSweep(const Aabb &moving, const Aabb &stationary, double vx, dou
 	{
 		double t1 = (ex1 - moving.x) / vx;
 		double t2 = (ex2 - moving.x) / vx;
-		double axisNormal = vx > 0.0 ? -1.0 : 1.0;
 		if (t1 > t2)
 			std::swap(t1, t2);
-		if (t1 > tEnter)
-		{
-			tEnter = t1;
-			entryX = axisNormal;
-			entryY = 0.0;
-		}
-		if (t2 < tExit)
-			tExit = t2;
-		if (tEnter > tExit)
-			return false;
+		tEnterX = t1;
+		tExitX = t2;
+		normalX = vx > 0.0 ? -1.0 : 1.0;
 	}
 
 	if (vy == 0.0)
@@ -206,29 +251,75 @@ inline bool aabbSweep(const Aabb &moving, const Aabb &stationary, double vx, dou
 	{
 		double t1 = (ey1 - moving.y) / vy;
 		double t2 = (ey2 - moving.y) / vy;
-		double axisNormal = vy > 0.0 ? -1.0 : 1.0;
 		if (t1 > t2)
 			std::swap(t1, t2);
-		if (t1 > tEnter)
-		{
-			tEnter = t1;
-			entryX = 0.0;
-			entryY = axisNormal;
-		}
-		if (t2 < tExit)
-			tExit = t2;
-		if (tEnter > tExit)
-			return false;
+		tEnterY = t1;
+		tExitY = t2;
+		normalY = vy > 0.0 ? -1.0 : 1.0;
 	}
 
-	if (tEnter > tExit || tExit < 0.0 || tEnter < 0.0 || tEnter > 1.0)
+	double tEnter = std::max(tEnterX, tEnterY);
+	double tExit = std::min(tExitX, tExitY);
+	if (tEnter > tExit || tExit < 0.0 || tEnter > 1.0)
 		return false;
-	if (entryX == 0.0 && entryY == 0.0)
-		return false;
+	if (tEnter < 0.0)
+		tEnter = 0.0;
 
-	time = tEnter;
-	nx = entryX;
-	ny = entryY;
+	double ax = moving.x + vx * tEnter;
+	double ay = moving.y + vy * tEnter;
+	Aabb at{ax, ay, moving.w, moving.h};
+	double ox = aabbOverlapX(at, stationary);
+	double oy = aabbOverlapY(at, stationary);
+
+	out.hit = true;
+	out.time = tEnter;
+	out.overlapX = std::max(0.0, ox);
+	out.overlapY = std::max(0.0, oy);
+
+	// A unique face normal exists only when exactly one axis is the entering
+	// axis and there is positive perpendicular overlap. Equal entry times are a
+	// corner contact; if the perpendicular axis was already inside (entry time
+	// lower), the face normal comes from the later axis.
+	if (vx != 0.0 && vy != 0.0)
+	{
+		if (tEnterX > tEnterY && oy > 0.0)
+		{
+			out.hasNormal = true;
+			out.nx = normalX;
+			out.ny = 0.0;
+		}
+		else if (tEnterY > tEnterX && ox > 0.0)
+		{
+			out.hasNormal = true;
+			out.nx = 0.0;
+			out.ny = normalY;
+		}
+	}
+	else if (vx != 0.0 && oy > 0.0 && tEnterY == -INF)
+	{
+		out.hasNormal = true;
+		out.nx = normalX;
+		out.ny = 0.0;
+	}
+	else if (vy != 0.0 && ox > 0.0 && tEnterX == -INF)
+	{
+		out.hasNormal = true;
+		out.nx = 0.0;
+		out.ny = normalY;
+	}
+
+	return true;
+}
+
+inline bool aabbSweep(const Aabb &moving, const Aabb &stationary, double vx, double vy,
+	double &time, double &nx, double &ny)
+{
+	AabbSweepResult result;
+	if (!aabbSweepDetailed(moving, stationary, vx, vy, result))
+		return false;
+	time = result.time;
+	nx = result.nx;
+	ny = result.ny;
 	return true;
 }
 

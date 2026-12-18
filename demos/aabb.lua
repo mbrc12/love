@@ -206,6 +206,45 @@ local function Screen()
         end
     end
 
+    local function moveBody(body, displacement, slide)
+        local remaining = displacement
+        local iterations = slide and 8 or 1
+        for _ = 1, iterations do
+            if remaining.x == 0 and remaining.y == 0 then
+                return
+            end
+            local hits = body:query(remaining)
+            local minTime = math.huge
+            for _, hit in ipairs(hits) do
+                local normal = hit.normal
+                if normal and (normal.x * remaining.x + normal.y * remaining.y) < 0 then
+                    minTime = math.min(minTime, hit.time)
+                end
+            end
+            if minTime == math.huge then
+                body:setPosition(body:getPosition() + remaining)
+                return
+            end
+            if minTime > 0 then
+                body:setPosition(body:getPosition() + remaining * minTime)
+            end
+            if not slide then
+                return
+            end
+            local left = remaining * (1 - minTime)
+            for _, hit in ipairs(hits) do
+                local normal = hit.normal
+                if normal and hit.time <= minTime + 1e-9 then
+                    local into = normal.x * left.x + normal.y * left.y
+                    if into < 0 then
+                        left = left - normal * into
+                    end
+                end
+            end
+            remaining = left
+        end
+    end
+
     local function updateGame(dt)
         if input.pressed("quit") then
             love.event.quit()
@@ -226,13 +265,13 @@ local function Screen()
             drag = nil
         end
         if drag and (pointer.dx ~= 0 or pointer.dy ~= 0) then
-            world:move(drag, Vec2(pointer.dx, pointer.dy))
+            moveBody(drag, Vec2(pointer.dx, pointer.dy), false)
         end
 
         if selected then
             local move = input.value("move")
             if move.x ~= 0 or move.y ~= 0 then
-                world:move(selected, move * (MOVE_SPEED * dt))
+                moveBody(selected, move * (MOVE_SPEED * dt), true)
             end
         end
 

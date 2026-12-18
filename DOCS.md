@@ -266,7 +266,7 @@ local AABB = lovex.aabb.AABB
 local Vec2 = lovex.math.Vec2
 local wall = AABB(32, 0, 16, 16)
 local player = AABB(0, 0, 12, 12)
-local t, normal = lovex.aabb.sweep(player, wall, Vec2(40, 0))
+local t, normal, overlapX, overlapY, started = lovex.aabb.sweep(player, wall, Vec2(40, 0))
 ```
 
 ### AABB values
@@ -283,7 +283,7 @@ local t, normal = lovex.aabb.sweep(player, wall, Vec2(40, 0))
 - `containsPoint(box, point)`, `containsBox(box, other)`: edges count as inside.
 - `intersection(a, b) -> AABB?`: only positive-area overlaps (touching returns `nil`).
 - `union(a, b)`, `closestPoint(box, point)`, `distanceSquared(box, point)`.
-- `sweep(moving, stationary, velocity) -> time?, normal?`: fraction in `[0, 1]`; already-overlapping returns time 0 and zero normal.
+- `sweep(moving, stationary, velocity) -> time?, normal?, overlapX?, overlapY?, startedOverlapping?`: earliest closed intersection fraction in `[0, 1]`, or no values if none. At `time`, `overlapX`/`overlapY` are non-negative interval intersection lengths (one is 0 at a face or corner; both positive for an initial overlap). `normal` is present only for a unique face contact; it is `nil` for corner contacts and initial overlaps. `startedOverlapping` is true only when both overlaps were positive at time 0; initial touches return `time = 0` with side/foot normal when one overlap is positive.
 - `raycast(box, origin, direction, maxTime?) -> time?, normal?`: default `maxTime` 1; normal points back along the ray when starting inside.
 - Layer helpers: `lovex.aabb.layer(...indices) -> integer` ORs `1 << index` for indices `0..31`; `hasLayer(mask, index) -> boolean`.
 
@@ -296,8 +296,8 @@ local bvh = lovex.aabb.newWorld("bvh")
 local wall = world:newBody(AABB(32, 0, 16, 16), { layer = 1, mask = 2 })
 local body = world:newBody(AABB(0, 2, 12, 12), { layer = 2, mask = 1 })
 
-local moved, hits = world:move(body, Vec2(40, 0))
-local contacts = body:query(Vec2(0, 10))
+local hits = body:query(Vec2(40, 0))     -- all swept contacts, sorted by time
+local first = lovex.aabb.mergeEarliest(hits) -- optional convenience summary
 local nearby = world:query(AABB(0, 0, 64, 64), 1)
 local hitBody, normal, time = world:raycast(Vec2(0, 5), Vec2(1, 0), 200, 1)
 ```
@@ -307,18 +307,16 @@ local hitBody, normal, time = world:raycast(Vec2(0, 5), Vec2(1, 0), 200, 1)
 - `world:newBody(box, { layer?, mask?, enabled? })`: defaults `layer = 1`, `mask` all bits, `enabled = true`.
 - **Keep every returned Body referenced from Lua.** Collecting its userdata detaches and removes it from the world.
 - Bodies: `isEnabled()`, `setEnabled(bool)`, `getBox()`, `getPosition()`, `getCenter()`, `getSize()`, `setPosition(pos|x,y)`, `setCenter(center|x,y)`, `setBox(box)`, `destroy()`, `isDestroyed()`.
-- Fields `body.layer`, `body.mask`, `body.userdata` are exposed. Disabled bodies behave as `layer = 0, mask = 0`.
-- `world:move(body, displacement, { slide? = false }?) -> moved, Hit[]?`:
-  - default stops at first contact and returns `moved` plus hit list when collided (nil second value unobstructed).
-  - `slide = true` removes into-contact normal component and repeats up to 8 times.
-  - `Hit` = `{ body, normal, time }`.
+- Fields `body.layer`, `body.mask`, `body.userdata` are exposed. Disabled bodies and disabled queries are skipped.
 - `world:query(box, mask?) -> Body[]`: matches enabled bodies with `body.layer & mask ~= 0`.
 - `world:raycast(origin, direction, limit?, mask?) -> Body?, Vec2?, number?`.
-- `body:query(displacement, mask?) -> BodyQueryHit[]`: non-mutating swept query sorted by time; each hit has `body`, `normal`, `time`, `position` (moving body's top-left at contact), `intersect`.
-- Blocking rule for `move`: both masks must agree: `(a.mask & b.layer) ~= 0 and (b.mask & a.layer) ~= 0`.
+- `body:query(displacement, mask?) -> SweepHit[]`: non-mutating swept query returning **every** body whose closed boxes intersect during displacement, sorted by `(time, internal creation serial)`. Initial touches and overlaps are reported at time 0. Optional `mask` overrides only the moving body's mask; other bodies' masks do not filter queries.
+- Each `SweepHit` has `body`, `time` (displacement fraction 0..1), `normal?` (nil for corner or started-overlap contacts), `position` (moving body top-left at time), `overlapX`, `overlapY`, and `startedOverlapping`.
+- `lovex.aabb.mergeEarliest(hits, timeDelta?) -> MergedSweepHit?`: optional convenience summary of hits with `time <= minTime + timeDelta` (default `1e-9` in displacement-fraction units; `0` means exact earliest). Empty input returns nil. Result fields: `time`, `position` (earliest hit), `commonNormal?` (only when every clustered hit has the same non-nil face normal; nil if any corner/overlap or normals disagree), `overlapX`/`overlapY` (sum of clustered hits' overlap lengths), `startedOverlapping` (any cluster hit), and `hits` (clustered originals). It does not choose physics or move bodies.
+- Geometry/query only: `world:move`, slide logic, and `MoveSettings`/`Hit` do not exist. Applications choose movement response from `SweepHit[]`.
 - `world:remove(body)`, `world:clear()`, `world:getBodyCount()`.
 - `world:debugDraw(transform?, colors?)`: draws broadphase and boxes with rectangles; restores graphics state. Colors keys: `grid`, `enabled`/`box`, `disabled`, `large`, `largeDisabled`.
-- Broadphase: grid is strongest for many short local moves/queries; BVH is strongest for long diagonal sweeps and rays with many bodies.
+- Broadphase: grid is strongest for many short local queries/sweeps; BVH is strongest for long diagonal sweeps and rays with many bodies.
 
 ---
 
@@ -1036,24 +1034,47 @@ end
 
 ### Collision movement with AABB
 
+`lovex.aabb` no longer owns sliding; games implement movement/response from `body:query`.
+
 ```lua
 local world = lovex.aabb.newWorld("bvh")
 local player = world:newBody(lovex.aabb.AABB(0, 0, 12, 16), { layer = 1, mask = 2 })
-local walls = { world:newBody(lovex.aabb.AABB(64, 0, 16, 80), { layer = 2, mask = 1 }) }
+local wall = world:newBody(lovex.aabb.AABB(64, 0, 16, 80), { layer = 2, mask = 1 })
 
-function movePlayer(dt)
-    local displacement = moveVector * speed * dt
-    local moved, hits = world:move(player, displacement, { slide = true })
-    if hits then
+local function moveAndSlide(body, displacement)
+    local remaining = displacement
+    for _ = 1, 8 do
+        if remaining.x == 0 and remaining.y == 0 then return end
+        local hits = body:query(remaining)
+        local minTime = math.huge
         for _, hit in ipairs(hits) do
-            -- hit.body, hit.normal, hit.time
+            local n = hit.normal
+            if n and n.x * remaining.x + n.y * remaining.y < 0 then
+                minTime = math.min(minTime, hit.time)
+            end
         end
+        if minTime == math.huge then
+            body:setPosition(body:getPosition() + remaining)
+            return
+        end
+        if minTime > 0 then
+            body:setPosition(body:getPosition() + remaining * minTime)
+        end
+        local left = remaining * (1 - minTime)
+        for _, hit in ipairs(hits) do
+            local n = hit.normal
+            if n and hit.time <= minTime + 1e-9 then
+                local into = n.x * left.x + n.y * left.y
+                if into < 0 then left = left - n * into end
+            end
+        end
+        remaining = left
     end
 end
 ```
 
-- Use `{ slide = true }` for platformer wall sliding; default stops at first contact.
-- Query with `body:query(displacement, mask?)` for non-mutating sweeps (e.g., enemy vision or one-way checks).
+- Ignore corner hits (`hit.normal == nil`) for tangential sliding across adjacent floor tiles; use `overlapX`/`overlapY` and `startedOverlapping` to detect penetration and resolve initial overlaps.
+- Process all simultaneous hits at the earliest time; `mergeEarliest` gives a shortcut when all clustered faces share one normal.
 - Layer indices are 0..31; build with `lovex.aabb.layer(...)`.
 
 ### Typewriter tutorial panel
@@ -1115,7 +1136,7 @@ local loaded = lovex.json.read("save.json")
 - **Draw:** call `begin` with a composite canvas; call `finish` or `abort`; clear composite yourself or via ScreenManager. `clear=false` preserves layer canvas contents. `updateLayers()` after changing `layers` or layer entries.
 - **Viewport stack:** every `viewport:push()` needs matching `pop()`; errors can abort Draw frames and restore state.
 - **Pointer:** update input once per tick; compose pointer transforms via `lovex.render.updatePointerTransform`; don't update during ScreenManager transitions.
-- **AABB bodies:** keep Lua references; GC removes detached bodies. Use layer/mask symmetry; touching edges count as contacts; `intersection` excludes zero-area touches.
+- **AABB bodies:** keep Lua references; GC removes detached bodies. Sweeps report closed intersections, including initial touches; corner contacts and started overlaps have no unique normal. Queries test the moving mask against other bodies' layers only; `intersection` excludes zero-area touches.
 - **Input:** bind physical keys with `scan:`; options validate (e.g. `releaseThreshold <= threshold`); use `["repeat"]` table key; call `input.update(dt)`.
 - **Post:** shader-agnostic; use premultiplied alpha; parameters validated; glow radius caps at 16 px; `Chain` output owned until next `apply`.
 - **ImGui:** beginFrame/render pairing; widgets only inside frames; screen-space root canvas; no docking/ini/viewports; simple forms require global update/render order.

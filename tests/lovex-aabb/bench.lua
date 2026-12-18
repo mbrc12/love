@@ -69,19 +69,19 @@ local function run(mode, count)
         end
     end)
 
-    bench("small moves 3k", function()
+    bench("small sweeps 3k", function()
         for _ = 1, 3000 do
             local body = bodies[randomInt(1, count)]
-            world:move(body, Vec2(randomInt(-8, 8), randomInt(-8, 8)))
+            body:query(Vec2(randomInt(-8, 8), randomInt(-8, 8)))
         end
     end)
 
-    bench("long diagonals 300", function()
+    bench("long diagonal sweeps 300", function()
         for _ = 1, 300 do
             local body = bodies[randomInt(1, count)]
             local dx = randomInt(500, 1500)
             local dy = (random() < 0.5 and -1 or 1) * dx
-            world:move(body, Vec2(dx, dy))
+            body:query(Vec2(dx, dy))
         end
     end)
 end
