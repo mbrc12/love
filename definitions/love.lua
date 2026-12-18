@@ -17868,7 +17868,8 @@ function LovexVec2:rotate(radians) end
 ---@return number angle
 function LovexVec2:angleTo(other) end
 
----@type fun(x?: number, y?: number): lovex.math.Vec2
+---@class lovex.math.Vec2Constructor
+---@operator call(...): lovex.math.Vec2
 lovex.math.Vec2 = {}
 
 ---Creates a vector from an angle in radians and optional radius.
@@ -17876,6 +17877,151 @@ lovex.math.Vec2 = {}
 ---@param radius? number
 ---@return lovex.math.Vec2 vector
 function lovex.math.Vec2.fromAngle(angle, radius) end
+
+---Returns a copy of v. Static form of Vec2:copy().
+---@param v lovex.math.Vec2
+---@return lovex.math.Vec2 copy
+function lovex.math.Vec2.copy(v) end
+
+---Returns the length of v. Static form of Vec2:length().
+---@param v lovex.math.Vec2
+---@return number length
+function lovex.math.Vec2.length(v) end
+
+---Returns the squared length of v. Static form of Vec2:lengthSquared().
+---@param v lovex.math.Vec2
+---@return number lengthSquared
+function lovex.math.Vec2.lengthSquared(v) end
+
+---Returns the dot product. Static form of Vec2:dot().
+---@param v lovex.math.Vec2
+---@param other lovex.math.Vec2
+---@return number dot
+function lovex.math.Vec2.dot(v, other) end
+
+---Returns the distance to other. Static form of Vec2:distance().
+---@param v lovex.math.Vec2
+---@param other lovex.math.Vec2
+---@return number distance
+function lovex.math.Vec2.distance(v, other) end
+
+---Returns the squared distance to other. Static form of Vec2:distanceSquared().
+---@param v lovex.math.Vec2
+---@param other lovex.math.Vec2
+---@return number distanceSquared
+function lovex.math.Vec2.distanceSquared(v, other) end
+
+---Returns a new unit vector. Static form of Vec2:normalized().
+---@param v lovex.math.Vec2
+---@return lovex.math.Vec2 vector
+function lovex.math.Vec2.normalized(v) end
+
+---Interpolates to other. Static form of Vec2:lerp().
+---@param v lovex.math.Vec2
+---@param other lovex.math.Vec2
+---@param t number
+---@return lovex.math.Vec2 vector
+function lovex.math.Vec2.lerp(v, other, t) end
+
+---Returns components x and y. Static form of Vec2:unpack().
+---@param v lovex.math.Vec2
+---@return number x
+---@return number y
+function lovex.math.Vec2.unpack(v) end
+
+---Returns the 2D cross product. Static form of Vec2:cross().
+---@param v lovex.math.Vec2
+---@param other lovex.math.Vec2
+---@return number cross
+function lovex.math.Vec2.cross(v, other) end
+
+---Returns a perpendicular vector. Static form of Vec2:perp().
+---@param v lovex.math.Vec2
+---@return lovex.math.Vec2 vector
+function lovex.math.Vec2.perp(v) end
+
+---Returns the angle in radians. Static form of Vec2:angle().
+---@param v lovex.math.Vec2
+---@return number angle
+function lovex.math.Vec2.angle(v) end
+
+---Returns a new rotated vector. Static form of Vec2:rotated().
+---@param v lovex.math.Vec2
+---@param radians number
+---@return lovex.math.Vec2 vector
+function lovex.math.Vec2.rotated(v, radians) end
+
+---Rotates v in place. Static form of Vec2:rotate().
+---@param v lovex.math.Vec2
+---@param radians number
+---@return lovex.math.Vec2 self
+function lovex.math.Vec2.rotate(v, radians) end
+
+---Returns the signed shortest angle to other. Static form of Vec2:angleTo().
+---@param v lovex.math.Vec2
+---@param other lovex.math.Vec2
+---@return number angle
+function lovex.math.Vec2.angleTo(v, other) end
+
+---Clamps v's length. Static form of Vec2:clampLength().
+---@param v lovex.math.Vec2
+---@param maxLength number
+---@return lovex.math.Vec2 vector
+function lovex.math.Vec2.clampLength(v, maxLength) end
+
+---Projects v onto another vector. Static form of Vec2:project().
+---@param v lovex.math.Vec2
+---@param onto lovex.math.Vec2
+---@return lovex.math.Vec2 vector
+function lovex.math.Vec2.project(v, onto) end
+
+---Reflects v across a normal vector. Static form of Vec2:reflect().
+---@param v lovex.math.Vec2
+---@param normal lovex.math.Vec2
+---@return lovex.math.Vec2 vector
+function lovex.math.Vec2.reflect(v, normal) end
+
+---Replaces v's components. Static form of Vec2:set().
+---@param v lovex.math.Vec2
+---@param x number
+---@param y number
+---@return lovex.math.Vec2 self
+function lovex.math.Vec2.set(v, x, y) end
+
+---Adds other to v in place. Static form of Vec2:add().
+---@param v lovex.math.Vec2
+---@param other lovex.math.Vec2
+---@return lovex.math.Vec2 self
+function lovex.math.Vec2.add(v, other) end
+
+---Subtracts other from v in place. Static form of Vec2:sub().
+---@param v lovex.math.Vec2
+---@param other lovex.math.Vec2
+---@return lovex.math.Vec2 self
+function lovex.math.Vec2.sub(v, other) end
+
+---Scales v in place. Static form of Vec2:scale().
+---@param v lovex.math.Vec2
+---@param scale number
+---@return lovex.math.Vec2 self
+function lovex.math.Vec2.scale(v, scale) end
+
+---Adds other * scale to v in place. Static form of Vec2:addScaled().
+---@param v lovex.math.Vec2
+---@param other lovex.math.Vec2
+---@param scale number
+---@return lovex.math.Vec2 self
+function lovex.math.Vec2.addScaled(v, other, scale) end
+
+---Normalizes v in place. Static form of Vec2:normalize().
+---@param v lovex.math.Vec2
+---@return lovex.math.Vec2 self
+function lovex.math.Vec2.normalize(v) end
+
+---Returns the concrete type name. Static form of Vec2:type().
+---@param v lovex.math.Vec2
+---@return string
+function lovex.math.Vec2.type(v) end
 
 ---A 3D vector. Components are stored inline as doubles.
 ---@class lovex.math.Vec3
@@ -17969,8 +18115,128 @@ function LovexVec3:project(onto) end
 ---@return lovex.math.Vec3 vector
 function LovexVec3:reflect(normal) end
 
----@type fun(x?: number, y?: number, z?: number): lovex.math.Vec3
+---@class lovex.math.Vec3Constructor
+---@operator call(...): lovex.math.Vec3
 lovex.math.Vec3 = {}
+
+---Returns a copy of v. Static form of Vec3:copy().
+---@param v lovex.math.Vec3
+---@return lovex.math.Vec3 copy
+function lovex.math.Vec3.copy(v) end
+
+---Returns the length of v. Static form of Vec3:length().
+---@param v lovex.math.Vec3
+---@return number length
+function lovex.math.Vec3.length(v) end
+
+---Returns the squared length of v. Static form of Vec3:lengthSquared().
+---@param v lovex.math.Vec3
+---@return number lengthSquared
+function lovex.math.Vec3.lengthSquared(v) end
+
+---Returns the dot product. Static form of Vec3:dot().
+---@param v lovex.math.Vec3
+---@param other lovex.math.Vec3
+---@return number dot
+function lovex.math.Vec3.dot(v, other) end
+
+---Returns the distance to other. Static form of Vec3:distance().
+---@param v lovex.math.Vec3
+---@param other lovex.math.Vec3
+---@return number distance
+function lovex.math.Vec3.distance(v, other) end
+
+---Returns the squared distance to other. Static form of Vec3:distanceSquared().
+---@param v lovex.math.Vec3
+---@param other lovex.math.Vec3
+---@return number distanceSquared
+function lovex.math.Vec3.distanceSquared(v, other) end
+
+---Returns a new unit vector. Static form of Vec3:normalized().
+---@param v lovex.math.Vec3
+---@return lovex.math.Vec3 vector
+function lovex.math.Vec3.normalized(v) end
+
+---Interpolates to other. Static form of Vec3:lerp().
+---@param v lovex.math.Vec3
+---@param other lovex.math.Vec3
+---@param t number
+---@return lovex.math.Vec3 vector
+function lovex.math.Vec3.lerp(v, other, t) end
+
+---Returns components x, y and z. Static form of Vec3:unpack().
+---@param v lovex.math.Vec3
+---@return number x
+---@return number y
+---@return number z
+function lovex.math.Vec3.unpack(v) end
+
+---Returns the 3D cross product. Static form of Vec3:cross().
+---@param v lovex.math.Vec3
+---@param other lovex.math.Vec3
+---@return lovex.math.Vec3 vector
+function lovex.math.Vec3.cross(v, other) end
+
+---Clamps v's length. Static form of Vec3:clampLength().
+---@param v lovex.math.Vec3
+---@param maxLength number
+---@return lovex.math.Vec3 vector
+function lovex.math.Vec3.clampLength(v, maxLength) end
+
+---Projects v onto another vector. Static form of Vec3:project().
+---@param v lovex.math.Vec3
+---@param onto lovex.math.Vec3
+---@return lovex.math.Vec3 vector
+function lovex.math.Vec3.project(v, onto) end
+
+---Reflects v across a normal vector. Static form of Vec3:reflect().
+---@param v lovex.math.Vec3
+---@param normal lovex.math.Vec3
+---@return lovex.math.Vec3 vector
+function lovex.math.Vec3.reflect(v, normal) end
+
+---Replaces v's components. Static form of Vec3:set().
+---@param v lovex.math.Vec3
+---@param x number
+---@param y number
+---@param z number
+---@return lovex.math.Vec3 self
+function lovex.math.Vec3.set(v, x, y, z) end
+
+---Adds other to v in place. Static form of Vec3:add().
+---@param v lovex.math.Vec3
+---@param other lovex.math.Vec3
+---@return lovex.math.Vec3 self
+function lovex.math.Vec3.add(v, other) end
+
+---Subtracts other from v in place. Static form of Vec3:sub().
+---@param v lovex.math.Vec3
+---@param other lovex.math.Vec3
+---@return lovex.math.Vec3 self
+function lovex.math.Vec3.sub(v, other) end
+
+---Scales v in place. Static form of Vec3:scale().
+---@param v lovex.math.Vec3
+---@param scale number
+---@return lovex.math.Vec3 self
+function lovex.math.Vec3.scale(v, scale) end
+
+---Adds other * scale to v in place. Static form of Vec3:addScaled().
+---@param v lovex.math.Vec3
+---@param other lovex.math.Vec3
+---@param scale number
+---@return lovex.math.Vec3 self
+function lovex.math.Vec3.addScaled(v, other, scale) end
+
+---Normalizes v in place. Static form of Vec3:normalize().
+---@param v lovex.math.Vec3
+---@return lovex.math.Vec3 self
+function lovex.math.Vec3.normalize(v) end
+
+---Returns the concrete type name. Static form of Vec3:type().
+---@param v lovex.math.Vec3
+---@return string
+function lovex.math.Vec3.type(v) end
 
 ---A 4D vector. Components are stored inline as doubles.
 ---@class lovex.math.Vec4
@@ -18063,14 +18329,127 @@ function LovexVec4:project(onto) end
 ---@return lovex.math.Vec4 vector
 function LovexVec4:reflect(normal) end
 
----@type fun(x?: number, y?: number, z?: number, w?: number): lovex.math.Vec4
+---@class lovex.math.Vec4Constructor
+---@operator call(...): lovex.math.Vec4
 lovex.math.Vec4 = {}
 
----Axis-aligned boxes, box math and a swept AABB collision world.
+---Returns a copy of v. Static form of Vec4:copy().
+---@param v lovex.math.Vec4
+---@return lovex.math.Vec4 copy
+function lovex.math.Vec4.copy(v) end
+
+---Returns the length of v. Static form of Vec4:length().
+---@param v lovex.math.Vec4
+---@return number length
+function lovex.math.Vec4.length(v) end
+
+---Returns the squared length of v. Static form of Vec4:lengthSquared().
+---@param v lovex.math.Vec4
+---@return number lengthSquared
+function lovex.math.Vec4.lengthSquared(v) end
+
+---Returns the dot product. Static form of Vec4:dot().
+---@param v lovex.math.Vec4
+---@param other lovex.math.Vec4
+---@return number dot
+function lovex.math.Vec4.dot(v, other) end
+
+---Returns the distance to other. Static form of Vec4:distance().
+---@param v lovex.math.Vec4
+---@param other lovex.math.Vec4
+---@return number distance
+function lovex.math.Vec4.distance(v, other) end
+
+---Returns the squared distance to other. Static form of Vec4:distanceSquared().
+---@param v lovex.math.Vec4
+---@param other lovex.math.Vec4
+---@return number distanceSquared
+function lovex.math.Vec4.distanceSquared(v, other) end
+
+---Returns a new unit vector. Static form of Vec4:normalized().
+---@param v lovex.math.Vec4
+---@return lovex.math.Vec4 vector
+function lovex.math.Vec4.normalized(v) end
+
+---Interpolates to other. Static form of Vec4:lerp().
+---@param v lovex.math.Vec4
+---@param other lovex.math.Vec4
+---@param t number
+---@return lovex.math.Vec4 vector
+function lovex.math.Vec4.lerp(v, other, t) end
+
+---Returns components x, y, z and w. Static form of Vec4:unpack().
+---@param v lovex.math.Vec4
+---@return number x
+---@return number y
+---@return number z
+---@return number w
+function lovex.math.Vec4.unpack(v) end
+
+---Clamps v's length. Static form of Vec4:clampLength().
+---@param v lovex.math.Vec4
+---@param maxLength number
+---@return lovex.math.Vec4 vector
+function lovex.math.Vec4.clampLength(v, maxLength) end
+
+---Projects v onto another vector. Static form of Vec4:project().
+---@param v lovex.math.Vec4
+---@param onto lovex.math.Vec4
+---@return lovex.math.Vec4 vector
+function lovex.math.Vec4.project(v, onto) end
+
+---Reflects v across a normal vector. Static form of Vec4:reflect().
+---@param v lovex.math.Vec4
+---@param normal lovex.math.Vec4
+---@return lovex.math.Vec4 vector
+function lovex.math.Vec4.reflect(v, normal) end
+
+---Replaces v's components. Static form of Vec4:set().
+---@param v lovex.math.Vec4
+---@param x number
+---@param y number
+---@param z number
+---@param w number
+---@return lovex.math.Vec4 self
+function lovex.math.Vec4.set(v, x, y, z, w) end
+
+---Adds other to v in place. Static form of Vec4:add().
+---@param v lovex.math.Vec4
+---@param other lovex.math.Vec4
+---@return lovex.math.Vec4 self
+function lovex.math.Vec4.add(v, other) end
+
+---Subtracts other from v in place. Static form of Vec4:sub().
+---@param v lovex.math.Vec4
+---@param other lovex.math.Vec4
+---@return lovex.math.Vec4 self
+function lovex.math.Vec4.sub(v, other) end
+
+---Scales v in place. Static form of Vec4:scale().
+---@param v lovex.math.Vec4
+---@param scale number
+---@return lovex.math.Vec4 self
+function lovex.math.Vec4.scale(v, scale) end
+
+---Adds other * scale to v in place. Static form of Vec4:addScaled().
+---@param v lovex.math.Vec4
+---@param other lovex.math.Vec4
+---@param scale number
+---@return lovex.math.Vec4 self
+function lovex.math.Vec4.addScaled(v, other, scale) end
+
+---Normalizes v in place. Static form of Vec4:normalize().
+---@param v lovex.math.Vec4
+---@return lovex.math.Vec4 self
+function lovex.math.Vec4.normalize(v) end
+
+---Returns the concrete type name. Static form of Vec4:type().
+---@param v lovex.math.Vec4
+---@return string
+function lovex.math.Vec4.type(v) end
+
+---Axis-aligned boxes, box math and a swept AABB collision world. Broadphase tuning is per-world in newWorld settings.
 ---@class lovex.aabb
----@field cellSize integer Default broadphase cell edge in pixels for new worlds. Default 64.
----@field largeBodyMinCells integer Default cell count at which a body enters the large list. Default 64.
----@field longPathMinCells integer Default cell count at which a path scan falls back to every body. Default 256.
 lovex.aabb = {}
 
 ---An axis-aligned rectangle with non-negative width and height.
@@ -18120,8 +18499,68 @@ function LovexAabb:copy() end
 ---@return string
 function LovexAabb:type() end
 
----@type fun(x?: number|lovex.math.Vec2, y?: number|lovex.math.Vec2, w?: number, h?: number): lovex.aabb.AABB
+---@class lovex.aabb.AABBConstructor
+---@operator call(...): lovex.aabb.AABB
 lovex.aabb.AABB = {}
+
+---Replaces box components. Static form of AABB:set().
+---@param box lovex.aabb.AABB
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+---@return lovex.aabb.AABB self
+function lovex.aabb.AABB.set(box, x, y, w, h) end
+
+---Moves the box centre. Static form of AABB:setCenter().
+---@param box lovex.aabb.AABB
+---@param center lovex.math.Vec2
+---@return lovex.aabb.AABB self
+function lovex.aabb.AABB.setCenter(box, center) end
+
+---Replaces box size. Static form of AABB:setSize().
+---@param box lovex.aabb.AABB
+---@param size lovex.math.Vec2
+---@return lovex.aabb.AABB self
+function lovex.aabb.AABB.setSize(box, size) end
+
+---Translates the box. Static form of AABB:move().
+---@param box lovex.aabb.AABB
+---@param delta lovex.math.Vec2
+---@return lovex.aabb.AABB self
+function lovex.aabb.AABB.move(box, delta) end
+
+---Returns the box centre. Static form of AABB:getCenter().
+---@param box lovex.aabb.AABB
+---@return lovex.math.Vec2 center
+function lovex.aabb.AABB.getCenter(box) end
+
+---Returns the box size. Static form of AABB:getSize().
+---@param box lovex.aabb.AABB
+---@return lovex.math.Vec2 size
+function lovex.aabb.AABB.getSize(box) end
+
+---Grows the box to include a point. Static form of AABB:includePoint().
+---@param box lovex.aabb.AABB
+---@param point lovex.math.Vec2
+---@return lovex.aabb.AABB self
+function lovex.aabb.AABB.includePoint(box, point) end
+
+---Grows the box to include another box. Static form of AABB:merge().
+---@param box lovex.aabb.AABB
+---@param other lovex.aabb.AABB
+---@return lovex.aabb.AABB self
+function lovex.aabb.AABB.merge(box, other) end
+
+---Returns an independent copy. Static form of AABB:copy().
+---@param box lovex.aabb.AABB
+---@return lovex.aabb.AABB copy
+function lovex.aabb.AABB.copy(box) end
+
+---Returns the concrete type name. Static form of AABB:type().
+---@param box lovex.aabb.AABB
+---@return string
+function lovex.aabb.AABB.type(box) end
 
 ---@param pointA lovex.math.Vec2
 ---@param pointB lovex.math.Vec2
@@ -19458,10 +19897,13 @@ function LovexStateMachine:getHistory() end
 function LovexStateMachine:getRecent(distance) end
 
 ---@class lovex.util.StateMachineConstructor
----@field new fun(definition: lovex.util.StateMachineDefinition, ...: any): lovex.util.StateMachine
-
----@type lovex.util.StateMachineConstructor
 lovex.util.StateMachine = {}
+
+---Creates a state machine and calls the initial state's optional enter hook with extra arguments.
+---@param definition lovex.util.StateMachineDefinition
+---@param ... any Extra arguments passed to the initial state's enter hook.
+---@return lovex.util.StateMachine
+function lovex.util.StateMachine.new(definition, ...) end
 
 ---A deterministic random-number generator.
 ---@class lovex.RNG
@@ -19522,7 +19964,8 @@ function LovexRNG:flavor() end
 lovex.random = {}
 
 ---Creates a deterministic RNG. Without a seed the stream uses OS entropy.
----@type fun(flavor: string, seed?: integer): lovex.RNG
+---@class lovex.random.RNGConstructor
+---@operator call(...): lovex.RNG
 lovex.random.RNG = {}
 
 ---@alias lovex.viewport.CameraMode "center"|"topleft"
@@ -20556,14 +20999,15 @@ function lovex.graphics.ninepatch(texture, x, y, width, height, settings) end
 ---@field source lovex.graphics.SpriteSource Read-only copy of the source rectangle.
 ---@field width integer Read-only frame width in source pixels.
 ---@field height integer Read-only frame height in source pixels.
+local LovexSprite = {}
 
 ---Draws the sprite using stored defaults merged with sparse draw settings overrides.
 ---@param settings? lovex.graphics.SpriteDrawSettings
-function lovex.graphics.Sprite:draw(settings) end
+function LovexSprite:draw(settings) end
 
 ---Returns the cached LÖVE quad for this source rectangle.
 ---@return love.graphics.Quad
-function lovex.graphics.Sprite:getQuad() end
+function LovexSprite:getQuad() end
 
 ---Creates a reusable sprite frame. Copies settings into stored default draw settings; omitted fields use engine defaults.
 ---@param texture love.graphics.Texture
@@ -20590,10 +21034,18 @@ function lovex.graphics.newSprite(texture, source, settings) end
 ---@field duration number Positive finite seconds per sequence step, uniform across the clip.
 ---@field loop? boolean Whether draw(t) wraps beyond totalTime; default false.
 
----Stateless animation clip sliced from a texture grid. Fields are read-only.
+---Stateless animation clip sliced from a texture grid. Fields and methods are read-only.
 ---@class lovex.graphics.Clip
----@field draw fun(self: lovex.graphics.Clip, t: number, settings?: lovex.graphics.SpriteDrawSettings): nil Draws the frame for time t using shared defaults plus sparse overrides.
----@field totalTime fun(self: lovex.graphics.Clip): number Total duration (#seq * duration) in seconds.
+local LovexClip = {}
+
+---Draws the frame for time t using shared defaults plus sparse overrides.
+---@param t number Playback time in seconds.
+---@param settings? lovex.graphics.SpriteDrawSettings
+function LovexClip:draw(t, settings) end
+
+---Returns the total duration (#seq * duration) in seconds.
+---@return number totalTime
+function LovexClip:totalTime() end
 
 ---Creates a stateless clip from a texture, source rectangle, row-major nx * ny grid and optional 1-based seq sequence. Copies settings into shared default draw settings.
 ---@param spec lovex.graphics.ClipSpec
@@ -21103,18 +21555,54 @@ function lovex.tween.bounceInOut(t) end
 ---@field error? string Error message recorded when a wrapped span function fails.
 
 ---@class lovex.debug.Span
----@field finish fun(self: lovex.debug.Span, fields?: table): lovex.debug.Span Records duration, merges fields and returns the span; finishing twice raises.
----@field getElapsed fun(self: lovex.debug.Span): number Monotonic elapsed or final duration in seconds.
----@field isFinished fun(self: lovex.debug.Span): boolean Whether the span has finished.
+local LovexDebugSpan = {}
+
+---Records duration, merges fields and returns the span; finishing twice raises.
+---@param fields? table
+---@return lovex.debug.Span self
+function LovexDebugSpan:finish(fields) end
+
+---Returns monotonic elapsed or final duration in seconds.
+---@return number elapsed
+function LovexDebugSpan:getElapsed() end
+
+---Returns whether the span has finished.
+---@return boolean finished
+function LovexDebugSpan:isFinished() end
 
 ---@class lovex.debug.Capture
----@field snapshot fun(self: lovex.debug.Capture, label?: string): integer Takes a manual snapshot and returns its 1-based index.
----@field finish fun(self: lovex.debug.Capture, reason?: string): lovex.debug.Capture Takes the final snapshot when capacity remains, stops recording and returns the capture.
----@field isActive fun(self: lovex.debug.Capture): boolean Whether the capture is still recording.
----@field getId fun(self: lovex.debug.Capture): integer Stable capture id.
----@field getSummary fun(self: lovex.debug.Capture): lovex.debug.CaptureSummary Capture summary without samples/logs/traces.
----@field getSample fun(self: lovex.debug.Capture, index: integer): lovex.debug.Sample One sample by 1-based index.
----@field getData fun(self: lovex.debug.Capture): lovex.debug.CaptureData Full capture data including samples, logs and traces.
+local LovexDebugCapture = {}
+
+---Takes a manual snapshot and returns its 1-based index.
+---@param label? string
+---@return integer index
+function LovexDebugCapture:snapshot(label) end
+
+---Takes the final snapshot when capacity remains, stops recording and returns the capture.
+---@param reason? string
+---@return lovex.debug.Capture self
+function LovexDebugCapture:finish(reason) end
+
+---Returns whether the capture is still recording.
+---@return boolean active
+function LovexDebugCapture:isActive() end
+
+---Returns the stable capture id.
+---@return integer id
+function LovexDebugCapture:getId() end
+
+---Returns the capture summary without samples, logs or traces.
+---@return lovex.debug.CaptureSummary summary
+function LovexDebugCapture:getSummary() end
+
+---Returns one sample by 1-based index.
+---@param index integer
+---@return lovex.debug.Sample sample
+function LovexDebugCapture:getSample(index) end
+
+---Returns full capture data including samples, logs and traces.
+---@return lovex.debug.CaptureData data
+function LovexDebugCapture:getData() end
 
 ---@class lovex.debug.ReplSettings
 ---@field input? fun(prompt: string): string? Line input callback; return nil on EOF. Default reads stdin on desktop.
@@ -21149,10 +21637,22 @@ function lovex.debug.REPL.enter(level) end
 ---@field allowRemote? boolean Allow binding 0.0.0.0 (default false).
 
 ---@class lovex.debug.Server
----@field getURL fun(self: lovex.debug.Server): string Base URL such as http://127.0.0.1:51234/.
----@field getPort fun(self: lovex.debug.Server): integer Selected listening port.
----@field isRunning fun(self: lovex.debug.Server): boolean Whether the server is running.
----@field stop fun(self: lovex.debug.Server): nil Stops the server and closes clients.
+local LovexDebugServer = {}
+
+---Returns the base URL such as http://127.0.0.1:51234/.
+---@return string url
+function LovexDebugServer:getURL() end
+
+---Returns the selected listening port.
+---@return integer port
+function LovexDebugServer:getPort() end
+
+---Returns whether the server is running.
+---@return boolean running
+function LovexDebugServer:isRunning() end
+
+---Stops the server and closes clients.
+function LovexDebugServer:stop() end
 
 ---@class lovex.debug.UiWindowSettings
 ---@field title? string Window title (default "Debug").
