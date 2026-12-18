@@ -1,0 +1,16 @@
+{
+  "type": "map", "version": "1.10", "orientation": "orthogonal", "renderorder": "right-down",
+  "infinite": false, "width": 2, "height": 1, "tilewidth": 16, "tileheight": 16,
+  "properties": [ { "name": "difficulty", "type": "int", "value": 2 } ],
+  "tilesets": [ { "firstgid": 1, "name": "tiles", "image": "tiles.png", "imagewidth": 32, "imageheight": 16,
+                  "tilewidth": 16, "tileheight": 16, "columns": 2, "tilecount": 2, "margin": 0, "spacing": 0 } ],
+  "layers": [
+    { "id": 1, "type": "tilelayer", "name": "floor", "width": 2, "height": 1, "visible": true,
+      "opacity": 0.5, "offsetx": 3, "offsety": 4, "data": [1, 2147483650] },
+    { "id": 2, "type": "objectgroup", "name": "objects", "offsetx": 2, "offsety": 5, "objects": [
+      { "id": 4, "name": "spawn", "type": "enemy", "point": true, "x": 3, "y": 4,
+        "properties": [ { "name": "enabled", "type": "bool", "value": false } ] },
+      { "id": 5, "name": "wall", "x": 7, "y": 9, "width": 16, "height": 8 }
+    ] }
+  ]
+}

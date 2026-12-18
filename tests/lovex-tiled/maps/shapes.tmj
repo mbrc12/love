@@ -1,0 +1,30 @@
+{
+  "type": "map", "version": "1.10", "tiledversion": "1.12.2",
+  "orientation": "orthogonal", "renderorder": "right-down", "infinite": false,
+  "width": 2, "height": 1, "tilewidth": 16, "tileheight": 16,
+  "tilesets": [ { "firstgid": 1, "name": "tiles", "image": "tiles.png", "imagewidth": 32, "imageheight": 16,
+                  "tilewidth": 16, "tileheight": 16, "columns": 2, "tilecount": 2, "margin": 0, "spacing": 0 } ],
+  "layers": [
+    { "id": 1, "type": "group", "name": "world", "offsetx": 100, "offsety": 200, "opacity": 0.5, "visible": true,
+      "layers": [
+        { "id": 2, "type": "tilelayer", "name": "floor", "width": 2, "height": 1, "offsetx": 5, "offsety": 6,
+          "visible": true, "opacity": 0.8, "data": [1, 2] },
+        { "id": 3, "type": "group", "name": "inner", "offsetx": 10, "offsety": 10, "visible": false,
+          "layers": [
+            { "id": 4, "type": "tilelayer", "name": "hidden", "width": 2, "height": 1, "data": [1, 2] }
+          ] }
+      ]
+    },
+    { "id": 5, "type": "objectgroup", "name": "things", "offsetx": 1, "offsety": 2, "objects": [
+      { "id": 10, "name": "area", "type": "zone", "shape": "ellipse", "ellipse": true, "x": 4, "y": 6, "width": 20, "height": 10 },
+      { "id": 11, "name": "poly", "shape": "polygon", "x": 30, "y": 32, "width": 8, "height": 8,
+        "polygon": [ { "x": 0, "y": 0 }, { "x": 8, "y": 0 }, { "x": 4, "y": 6 } ] },
+      { "id": 12, "name": "path", "shape": "polyline", "x": 40, "y": 42, "width": 0, "height": 0,
+        "polyline": [ { "x": 0, "y": 0 }, { "x": 4, "y": 8 } ] },
+      { "id": 13, "name": "label", "shape": "rectangle", "x": 50, "y": 52, "width": 40, "height": 12,
+        "text": { "text": "hello", "fontfamily": "sans-serif", "pixelsize": 12, "wrap": true,
+                  "halign": "center", "valign": "middle", "color": "#ff00ff00" }, "properties": [ { "name": "big", "type": "bool", "value": true } ] },
+      { "id": 14, "name": "tile", "gid": 2, "x": 60, "y": 62, "width": 16, "height": 16, "rotation": 90 }
+    ] }
+  ]
+}

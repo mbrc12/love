@@ -39,7 +39,6 @@
 *.DS_Store
 *.dylib
 *.dmg*
-demos
 *.orig
 .*.swp
 /autom4te.cache/
@@ -75,3 +74,6 @@ stamp-h1
 /testing/output/*.md
 /testing/output/actual/*.png
 /testing/output/difference/*.png
+/build-macos/
+/build/
+/build-web-emscripten/

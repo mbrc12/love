@@ -1,0 +1,3 @@
+Demo fonts (trial fonts copied from ~/dev/game/ext/):
+- Pixellari.ttf
+- monogram.ttf

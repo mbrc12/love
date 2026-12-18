@@ -1,0 +1,5 @@
+{ "type": "map", "orientation": "orthogonal", "infinite": false, "width": 1, "height": 1,
+  "tilewidth": 16, "tileheight": 16,
+  "tilesets": [ { "firstgid": 1, "name": "tiles", "image": "tiles.png", "imagewidth": 32, "imageheight": 16,
+                  "tilewidth": 16, "tileheight": 16, "columns": 2, "tilecount": 2, "margin": 0, "spacing": 0 } ],
+  "layers": [ { "type": "tilelayer", "name": "bad", "width": 1, "height": 1, "data": [536870913] } ] }

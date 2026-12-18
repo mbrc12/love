@@ -1,0 +1,17 @@
+{
+    "$schema": "https://raw.githubusercontent.com/LuaLS/vscode-lua/refs/heads/master/setting/schema.json",
+    "runtime.version": "Lua 5.5",
+    "diagnostics.disable": [
+        "lowercase-global",
+        "redefined-local",
+        "duplicate-set-field",
+    ],
+    "hint.enable": true,
+    "semantic.enable": false,
+    "workspace.ignoreDir": [
+        "ext"
+    ],
+    "workspace.library": [
+        "/Users/subwave/dev/game/love2d/def/"
+    ]
+}
