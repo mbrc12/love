@@ -18647,9 +18647,9 @@ function lovex.aabb.raycast(box, origin, direction, maxTime) end
 ---@field position lovex.math.Vec2 Moving body's top-left at time.
 ---@field overlapX number Interval intersection length on x at time; 0 for a face boundary or corner.
 ---@field overlapY number Interval intersection length on y at time; 0 for a face boundary or corner.
----@field overlapMinX number Start of the projected x overlap interval in world coordinates; equals overlapMaxX (0) when overlapX is 0.
+---@field overlapMinX number Start of the projected x overlap interval in world coordinates; equals overlapMaxX at the contact coordinate when overlapX is 0.
 ---@field overlapMaxX number End of the projected x overlap interval in world coordinates.
----@field overlapMinY number Start of the projected y overlap interval in world coordinates; equals overlapMaxY (0) when overlapY is 0.
+---@field overlapMinY number Start of the projected y overlap interval in world coordinates; equals overlapMaxY at the contact coordinate when overlapY is 0.
 ---@field overlapMaxY number End of the projected y overlap interval in world coordinates.
 ---@field startedOverlapping boolean True when both overlapX and overlapY were positive at time 0.
 
