@@ -1101,6 +1101,46 @@ int w_RenderedText_draw(lua_State *L)
 		if (!std::isfinite(x) || !std::isfinite(y))
 			throw love::Exception("lovex.text.RenderedText:draw x and y must be finite numbers");
 
+		const char *mode = "topleft";
+		if (lua_gettop(L) >= 4 && !lua_isnil(L, 4))
+		{
+			if (lua_type(L, 4) != LUA_TSTRING)
+				throw love::Exception("lovex.text.RenderedText:draw mode must be a string");
+			mode = lua_tostring(L, 4);
+		}
+
+		if (std::strcmp(mode, "topleft") == 0) {}
+		else if (std::strcmp(mode, "top") == 0)
+			x -= data.wrapWidth * 0.5;
+		else if (std::strcmp(mode, "topright") == 0)
+			x -= data.wrapWidth;
+		else if (std::strcmp(mode, "left") == 0)
+			y -= data.totalHeight * 0.5;
+		else if (std::strcmp(mode, "center") == 0)
+		{
+			x -= data.wrapWidth * 0.5;
+			y -= data.totalHeight * 0.5;
+		}
+		else if (std::strcmp(mode, "right") == 0)
+		{
+			x -= data.wrapWidth;
+			y -= data.totalHeight * 0.5;
+		}
+		else if (std::strcmp(mode, "botleft") == 0)
+			y -= data.totalHeight;
+		else if (std::strcmp(mode, "bot") == 0)
+		{
+			x -= data.wrapWidth * 0.5;
+			y -= data.totalHeight;
+		}
+		else if (std::strcmp(mode, "botright") == 0)
+		{
+			x -= data.wrapWidth;
+			y -= data.totalHeight;
+		}
+		else
+			throw love::Exception("lovex.text.RenderedText:draw mode must be one of topleft, top, topright, left, center, right, botleft, bot, botright");
+
 		graphics::Font *previousFont = nullptr;
 		bool changedFont = false;
 		if (data.hasStyleFunctions)
