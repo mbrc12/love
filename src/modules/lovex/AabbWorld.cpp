@@ -831,6 +831,10 @@ void World::queryBody(Body *body, double dx, double dy, bool useMask, uint32_t m
 		hit.y = body->box.y + dy * result.time;
 		hit.overlapX = result.overlapX;
 		hit.overlapY = result.overlapY;
+		hit.overlapMinX = result.overlapMinX;
+		hit.overlapMaxX = result.overlapMaxX;
+		hit.overlapMinY = result.overlapMinY;
+		hit.overlapMaxY = result.overlapMaxY;
 		hit.hasNormal = result.hasNormal;
 		hit.startedOverlapping = result.startedOverlapping;
 		out.push_back(hit);

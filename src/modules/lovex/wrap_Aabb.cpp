@@ -874,6 +874,14 @@ int w_Body_query(lua_State *L)
 		lua_setfield(L, -2, "overlapX");
 		lua_pushnumber(L, hit.overlapY);
 		lua_setfield(L, -2, "overlapY");
+		lua_pushnumber(L, hit.overlapMinX);
+		lua_setfield(L, -2, "overlapMinX");
+		lua_pushnumber(L, hit.overlapMaxX);
+		lua_setfield(L, -2, "overlapMaxX");
+		lua_pushnumber(L, hit.overlapMinY);
+		lua_setfield(L, -2, "overlapMinY");
+		lua_pushnumber(L, hit.overlapMaxY);
+		lua_setfield(L, -2, "overlapMaxY");
 		lua_pushboolean(L, hit.startedOverlapping);
 		lua_setfield(L, -2, "startedOverlapping");
 		lua_rawseti(L, -2, (int) i + 1);

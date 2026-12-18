@@ -121,6 +121,8 @@ public:
 		double nx = 0.0, ny = 0.0;
 		double x = 0.0, y = 0.0;
 		double overlapX = 0.0, overlapY = 0.0;
+		double overlapMinX = 0.0, overlapMaxX = 0.0;
+		double overlapMinY = 0.0, overlapMaxY = 0.0;
 		bool hasNormal = false;
 		bool startedOverlapping = false;
 	};

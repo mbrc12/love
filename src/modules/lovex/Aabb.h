@@ -157,6 +157,10 @@ struct AabbSweepResult
 	double ny = 0.0;
 	double overlapX = 0.0;
 	double overlapY = 0.0;
+	double overlapMinX = 0.0;
+	double overlapMaxX = 0.0;
+	double overlapMinY = 0.0;
+	double overlapMaxY = 0.0;
 };
 
 inline double aabbOverlapX(const Aabb &a, const Aabb &b)
@@ -188,6 +192,16 @@ inline bool aabbSweepDetailed(const Aabb &moving, const Aabb &stationary,
 		out.time = 0.0;
 		out.overlapX = std::max(0.0, ox0);
 		out.overlapY = std::max(0.0, oy0);
+		if (out.overlapX > 0.0)
+		{
+			out.overlapMinX = std::max(moving.x, stationary.x);
+			out.overlapMaxX = std::min(moving.x + moving.w, stationary.x + stationary.w);
+		}
+		if (out.overlapY > 0.0)
+		{
+			out.overlapMinY = std::max(moving.y, stationary.y);
+			out.overlapMaxY = std::min(moving.y + moving.h, stationary.y + stationary.h);
+		}
 		out.startedOverlapping = (ox0 > 0.0 && oy0 > 0.0);
 		if (!out.startedOverlapping)
 		{
@@ -275,6 +289,16 @@ inline bool aabbSweepDetailed(const Aabb &moving, const Aabb &stationary,
 	out.time = tEnter;
 	out.overlapX = std::max(0.0, ox);
 	out.overlapY = std::max(0.0, oy);
+	if (out.overlapX > 0.0)
+	{
+		out.overlapMinX = std::max(ax, stationary.x);
+		out.overlapMaxX = std::min(ax + moving.w, stationary.x + stationary.w);
+	}
+	if (out.overlapY > 0.0)
+	{
+		out.overlapMinY = std::max(ay, stationary.y);
+		out.overlapMaxY = std::min(ay + moving.h, stationary.y + stationary.h);
+	}
 
 	// A unique face normal exists only when exactly one axis is the entering
 	// axis and there is positive perpendicular overlap. Equal entry times are a
