@@ -346,9 +346,12 @@ end
 
 Call `input.update(dt)` once per simulation tick before game logic. Actions:
 
-- `input.bind(name, type, bindings[], options?)`.
-- `input.held(name)`, `pressed(name)`, `released(name)`, `value(name)`, `buffered(name)`, `claim(name)`, `status(name)`.
+- `input.bind(name, type, bindings[], options?)` adds an action to the implicit default context. Raises on duplicate names, unknown option keys, invalid option values, or malformed bindings.
+- `input.held(name)`, `pressed(name)`, `released(name)`, `value(name)` query action state after `input.update`. Unknown actions return `false` (or `nil` for `value`).
 - Button value is `0..1`; axis is signed with deadzone; vector2 returns `Vec2` with radial deadzone and diagonal normalization; digital axis contributes `1`.
+- `input.claim(name)` consumes the oldest unexpired buffered press and returns `true`; otherwise `false`. It requires a positive `buffer` option. Remaining presses stay queued until consumed or expired.
+- `input.buffered(name)` tests whether the action has any press inside its buffer window (`now - buffer <= pressTime <= now`) without consuming it. It returns `false` for unknown actions or actions with `buffer <= 0`; `input.pressed`/`held` are unaffected.
+- `input.status(name)` returns `nil` for unknown actions, otherwise a status snapshot with fields listed below. `status.buffered` matches `input.buffered(name)`, and `status.bufferLeft` is the seconds remaining on the oldest valid buffered press (`0` when none).
 - A press and release between two updates both produce edges on the next update.
 - Window focus loss releases keyboard/mouse/touch controls; gamepad unplug releases that device.
 - `input.clear()` resets state; `input.inject(event)` queues synthetic event tables for tests/replays (types: `keydown`, `keyup`, `mousedown`, `mouseup`, `mousemove`, `gamepadpressed`, `gamepadreleased`, `gamepadaxis`, `touchdown`, `touchup`, `touchmove`, `focuslost`).
@@ -374,8 +377,20 @@ Call `input.update(dt)` once per simulation tick before game logic. Actions:
 - `["repeat"] = { delay = 0.35, rate = 0.05 }` because `repeat` is a Lua keyword; reported in `status.repeat`.
 - `mods`: required modifier names (string or array), e.g. `{ "ctrl" }`.
 - `chord`: another action in the same context that must be down.
+- Defaults: `buffer = 0`, `threshold = 0.5`, `releaseThreshold = 0.4` (or `threshold * 0.8` when only `threshold` is supplied), `deadzone = 0.25` for `vector2` and `0` otherwise, `hold = 0`, `tap = 0`, `multiTap.count = 2`, `multiTap.window = 0.3`, `repeat.delay = 0.35`, `repeat.rate = 0.05`.
+- Option validation raises on unknown keys, threshold or release threshold outside `0..1`, release threshold greater than threshold, deadzone outside `[0, 1)`, negative hold/tap, non-positive multiTap count/window or repeat rate, and unknown modifier names. A negative `buffer` is clamped to `0`.
 
-`status(name)` fields: `phase` (`"started"|"ongoing"|"performed"|"canceled"|nil`), `progress`, `heldFor`, `repeat`, `source`, `buffered`, `bufferLeft`.
+`status(name)` fields:
+
+- `phase`: interaction phase `"started"|"ongoing"|"performed"|"canceled"` for hold/tap/multiTap actions, or `nil` when no interaction is active.
+- `progress`: interaction progress in `0..1`.
+- `heldFor`: seconds since the action most recently went down, or `0` while up.
+- `repeat`: repeat ticks generated in the latest update.
+- `source`: binding source label that produced the current value, or `nil` while up.
+- `buffered`: whether any press is inside the buffer window, same as `input.buffered(name)`.
+- `bufferLeft`: seconds remaining for the oldest valid buffered press, or `0` when none is buffered.
+
+Buffers record press timestamps on press edges when `buffer > 0`. Expired entries are pruned in `input.update`; queries and claims also check the current window. `input.clear()` clears device/action runtime state including buffered presses and pointer deltas, but keeps contexts and bindings.
 
 ### Contexts
 
@@ -388,8 +403,10 @@ input.pop(menu)
 ```
 
 - Default context is always active at lowest priority.
+- `input.context(name, options?)` returns/creates the named context and applies `priority`, `exclusive` and `enabled` (defaults `0`, `false`, `true`).
+- `input.push(context|name)` activates a context and returns it; `input.pop(context?)` removes the most recently pushed matching context (or the top when omitted) and returns it, or `nil` when none was active.
 - Context methods: `bind`, `unbind`, `clear`, `setPriority`, `setExclusive`, `setEnabled`, `getName`.
-- Higher priority wins; equal priority uses the newest pushed context; an exclusive context hides lower contexts.
+- Higher priority wins; equal priority uses the newest pushed context; an exclusive context hides lower contexts; disabled contexts stay registered but do not win arbitration.
 - Activating a context while a key is held seeds state without a press edge; re-pushing does not leak a phantom press.
 
 ### Pointer

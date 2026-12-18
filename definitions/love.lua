@@ -18783,152 +18783,181 @@ function LovexAabbBody:destroy() end
 function LovexAabbBody:isDestroyed() end
 
 
+---Value shape produced by an action when read with lovex.input.value.
+---`"button"`: number in 0..1 with press/release thresholds. `"axis"`: signed number with scalar deadzone. `"vector2"`: lovex.math.Vec2 with radial deadzone and diagonal normalization.
 ---@alias lovex.input.ActionType "button"|"axis"|"vector2"
 
+---Key bindings for a vector2 action: a table with optional up, down, left and right binding strings.
 ---@class lovex.input.KeyVector
----@field keys { up?: string, down?: string, left?: string, right?: string }
+---@field keys { up?: string, down?: string, left?: string, right?: string } Mapping of directions to binding strings.
 
+---Options for counting repeated taps on an action.
 ---@class lovex.input.MultiTapOptions
----@field count? integer
----@field window? number
+---@field count? integer Positive number of taps required to perform. Default 2.
+---@field window? number Positive seconds within which taps must accumulate. Default 0.3.
 
+---Options for menu-style repeat while an action remains down.
 ---@class lovex.input.RepeatOptions
----@field delay? number
----@field rate? number
+---@field delay? number Non-negative seconds before the first repeat. Default 0.35.
+---@field rate? number Positive seconds between repeats after the delay. Default 0.05.
 
+---Options applied when an action is bound. Unknown keys and out-of-range values raise errors.
 ---@class lovex.input.ActionOptions
----@field buffer? number Seconds a press remains claimable.
----@field threshold? number Analog press point in 0..1.
----@field releaseThreshold? number Analog release point in 0..1.
----@field deadzone? number Analog deadzone in [0, 1).
----@field hold? number Seconds required before the hold phase performs.
----@field tap? number Maximum seconds for a tap.
----@field multiTap? lovex.input.MultiTapOptions
----@field ["repeat"]? lovex.input.RepeatOptions
----@field mods? string|string[]
----@field chord? string
+---@field buffer? number Seconds a press remains claimable by claim/buffered/status; 0 disables buffering. Default 0.
+---@field threshold? number Analog press point in 0..1. Default 0.5.
+---@field releaseThreshold? number Analog release point in 0..1, not greater than threshold. Default 0.4, or threshold * 0.8 when only threshold is supplied.
+---@field deadzone? number Deadzone in [0, 1); radial for vector2 actions, scalar for axis actions. Default 0.25 for vector2, 0 otherwise.
+---@field hold? number Non-negative seconds required before status.phase becomes "performed". Default 0 (disabled).
+---@field tap? number Non-negative maximum seconds for a press and release to perform a tap. Default 0 (disabled).
+---@field multiTap? lovex.input.MultiTapOptions Enables multi-tap counting when present.
+---@field ["repeat"]? lovex.input.RepeatOptions Enables repeat counting when present; the key is written ["repeat"] because repeat is a Lua keyword.
+---@field mods? string|string[] Required modifier names, for example "ctrl" or { "ctrl", "shift" }.
+---@field chord? string Name of another action in the same context that must be down for this action to engage.
 
+---Snapshot of an action's runtime state returned by lovex.input.status.
 ---@class lovex.input.Status
----@field phase? "started"|"ongoing"|"performed"|"canceled"
----@field progress number
----@field heldFor number
----@field ["repeat"] integer
----@field source? string
----@field buffered boolean
----@field bufferLeft number
+---@field phase? "started"|"ongoing"|"performed"|"canceled" Current interaction phase for hold, tap or multiTap actions; nil when no interaction is active.
+---@field progress number Interaction progress in 0..1 (time/progress for hold or tap, completed taps / required taps for multiTap).
+---@field heldFor number Seconds since the action most recently went down, or 0 while it is up.
+---@field ["repeat"] integer Repeat ticks produced in the latest update for actions with ["repeat"] configured.
+---@field source? string Binding source label that produced the current value, or nil when the action is up/unknown.
+---@field buffered boolean True when at least one recorded press is still inside the buffer window; same condition as lovex.input.buffered(name).
+---@field bufferLeft number Seconds remaining for the oldest valid buffered press, or 0 when none is buffered.
 
+---Primary pointer snapshot returned by lovex.input.pointer.
 ---@class lovex.input.Pointer
----@field x number World x after the pointer transform.
----@field y number World y after the pointer transform.
----@field dx number World-space delta this tick.
----@field dy number World-space delta this tick.
----@field down boolean
----@field pressed boolean
----@field released boolean
----@field source "mouse"|"touch"
+---@field x number World-space x after the pointer transform.
+---@field y number World-space y after the pointer transform.
+---@field dx number World-space x delta for this tick.
+---@field dy number World-space y delta for this tick.
+---@field down boolean True while the primary mouse button or touch is down.
+---@field pressed boolean True on the tick the primary button or touch went down.
+---@field released boolean True on the tick the primary button or touch went up.
+---@field source "mouse"|"touch" Device that owns the primary pointer.
 
+---Named action context. The implicit default context satisfies the module-level bind/push/query functions; menu or gameplay contexts can be layered over it.
 ---@class lovex.input.Context
 local LovexInputContext = {}
 
----@param name string
----@param actionType lovex.input.ActionType
----@param bindings (string|lovex.input.KeyVector)[]
----@param options? lovex.input.ActionOptions
+---Binds a new action into this context. Bindings is always an array of binding strings or key-vector tables. Raises if the name is already bound, an option is unknown/invalid, or a binding is malformed.
+---@param name string Unique action name within the context.
+---@param actionType lovex.input.ActionType Value shape: "button", "axis" or "vector2".
+---@param bindings (string|lovex.input.KeyVector)[] Array of binding strings or key-vector tables.
+---@param options? lovex.input.ActionOptions Optional thresholds, buffer, hold/tap/multiTap, deadzone and binding constraints.
 ---@return lovex.input.Context self
 function LovexInputContext:bind(name, actionType, bindings, options) end
 
----@param name string
+---Removes an action from this context. Unknown names are ignored.
+---@param name string Action name to remove.
 ---@return lovex.input.Context self
 function LovexInputContext:unbind(name) end
 
+---Removes every action binding from this context.
 ---@return lovex.input.Context self
 function LovexInputContext:clear() end
 
----@param priority integer
+---Sets the context priority; higher values win when several active contexts define the same action.
+---@param priority integer Integer priority.
 ---@return lovex.input.Context self
 function LovexInputContext:setPriority(priority) end
 
----@param exclusive boolean
+---Sets whether this context hides lower-priority contexts while active.
+---@param exclusive boolean True to block lower contexts while active.
 ---@return lovex.input.Context self
 function LovexInputContext:setExclusive(exclusive) end
 
----@param enabled boolean
+---Enables or disables this context. Disabled contexts stay on the stack but do not win arbitration.
+---@param enabled boolean True to enable, false to disable.
 ---@return lovex.input.Context self
 function LovexInputContext:setEnabled(enabled) end
 
----@return string
+---Returns this context's name.
+---@return string name
 function LovexInputContext:getName() end
 
----Actions, contexts, buffering, interactions and the primary pointer.
+---Named action system with buffered presses, interaction timers, context priority and a transformed primary pointer. Raw love.* callbacks remain untouched.
 lovex.input = {}
 
----Recomputes action edges, buffered presses, interactions and pointer state.
----@param dt? number
+---Updates timers, buffered presses, action edges, interaction phases/repeats and pointer state. Call once per simulation tick before game logic. Invalid or omitted dt is treated as 0.
+---@param dt? number Elapsed seconds for this tick; defaults to 0.
 function lovex.input.update(dt) end
 
----@param name string
----@param actionType lovex.input.ActionType
----@param bindings (string|lovex.input.KeyVector)[]
----@param options? lovex.input.ActionOptions
+---Binds an action into the implicit default context. Bindings is an array table of binding strings or key-vector tables.
+---@param name string Unique action name within the default context.
+---@param actionType lovex.input.ActionType Value shape: "button", "axis" or "vector2".
+---@param bindings (string|lovex.input.KeyVector)[] Array of binding strings or key-vector tables.
+---@param options? lovex.input.ActionOptions Optional action options.
 function lovex.input.bind(name, actionType, bindings, options) end
 
----@param name string
----@param options? { priority?: integer, exclusive?: boolean, enabled?: boolean }
+---Returns the named context, creating it if needed, and applies any supplied options (priority, exclusive, enabled). The default context always exists.
+---@param name string Context name.
+---@param options? { priority?: integer, exclusive?: boolean, enabled?: boolean } Context options applied when provided.
 ---@return lovex.input.Context context
 function lovex.input.context(name, options) end
 
----@param context lovex.input.Context|string
----@return lovex.input.Context context
+---Activates a context on the context stack. A string name is resolved to an existing context. Pushing an already-active context updates its stack position.
+---@param context lovex.input.Context|string Context handle or existing context name.
+---@return lovex.input.Context context The activated context.
 function lovex.input.push(context) end
 
----@param context? lovex.input.Context
----@return lovex.input.Context|nil context
+---Deactivates a context and removes it from the active stack.
+---@param context? lovex.input.Context Context handle; omit/nil to pop the most recently pushed context.
+---@return lovex.input.Context|nil context The popped context, or nil when none was active.
 function lovex.input.pop(context) end
 
----@param name string
----@return boolean
+---Returns whether the named action is currently down. Unknown actions return false.
+---@param name string Action name.
+---@return boolean held
 function lovex.input.held(name) end
 
----@param name string
----@return boolean
+---Returns whether the named action became down during the latest update. Press-and-release within one tick still produces a press edge here.
+---@param name string Action name.
+---@return boolean pressed
 function lovex.input.pressed(name) end
 
----@param name string
----@return boolean
+---Returns whether the named action became up during the latest update.
+---@param name string Action name.
+---@return boolean released
 function lovex.input.released(name) end
 
----@param name string
----@return number|lovex.math.Vec2|nil
+---Returns the current action value: a number for button/axis actions, or a Vec2 for vector2 actions. Unknown actions return nil.
+---@param name string Action name.
+---@return number|lovex.math.Vec2|nil value Current value, or nil when the action is unknown.
 function lovex.input.value(name) end
 
----@param name string
----@return boolean claimed
-function lovex.input.claim(name) end
-
----@param name string
----@return boolean
+---Returns whether a press exists inside the action's buffer window (`now - buffer <= pressTime <= now`) without consuming it. Requires a positive `buffer` option; unknown actions and actions without buffering return false. Does not affect pressed/held edges.
+---@param name string Action name.
+---@return boolean buffered True when at least one unexpired press is buffered.
 function lovex.input.buffered(name) end
 
----@param name string
----@return lovex.input.Status|nil
+---Consumes the oldest unexpired buffered press for the named action and returns true. Returns false when the action is unknown, has no buffer option, or no press remains in the window. Other buffered presses remain until consumed or expired.
+---@param name string Action name.
+---@return boolean claimed True when a buffered press was consumed.
+function lovex.input.claim(name) end
+
+---Returns a snapshot of the named action's runtime status, including interaction phase, held duration, repeat count, source, and buffered press state (buffered and bufferLeft). Unknown actions return nil.
+---@param name string Action name.
+---@return lovex.input.Status|nil status
 function lovex.input.status(name) end
 
----@return lovex.input.Pointer
+---Returns a snapshot of the primary mouse/touch pointer in world coordinates after the pointer transform.
+---@return lovex.input.Pointer pointer
 function lovex.input.pointer() end
 
+---Sets or clears the screen-to-world pointer transform sampled during input.update. Use the inverse of the camera transform when the camera moves; nil restores identity.
 ---@param transform? love.math.Transform Screen-to-world transform, or nil to clear it.
 function lovex.input.setPointerTransform(transform) end
 
----@return love.math.Transform|nil
+---Returns a copy of the active pointer transform, or nil when identity is active.
+---@return love.math.Transform|nil transform
 function lovex.input.getPointerTransform() end
 
----Reset captured input and action state.
+---Resets captured device state (keys, mouse buttons, touches) and action runtime state including buffered presses, timers and pointer deltas. Contexts and bindings remain registered.
 function lovex.input.clear() end
 
----Feeds a synthetic event into the next update. Intended for tests and replays.
----@param event table
+---Queues a synthetic event for the next input.update. Intended for tests and replays; event types are keydown, keyup, mousedown, mouseup, mousemove, gamepadpressed, gamepadreleased, gamepadaxis, touchdown, touchup, touchmove and focuslost.
+---@param event table Synthetic event table with a `type` field and event-specific fields.
 function lovex.input.inject(event) end
-
 
 -- Runtime API additions absent from the upstream editor stub.
 -- Their full parameter and return types still need source-level documentation.
