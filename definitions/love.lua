@@ -17498,44 +17498,48 @@ lovex = {}
 ---@class lovex.tiled
 lovex.tiled = {}
 
----A loaded Tiled map. Coordinates are pixels; a map is immutable after loading.
+---A loaded Tiled map. Coordinates are pixels; map metadata is fixed after loading. Field and getter tables (`layers`, `tilesets`, `properties`, tile `data`, object tables) are cached Lua tables: reading the same field again returns the same table, so writes to the returned table persist for that map object.
 ---@class lovex.tiled.Map
 ---@field width integer Width in tiles.
 ---@field height integer Height in tiles.
 ---@field tilewidth integer Tile width in pixels.
 ---@field tileheight integer Tile height in pixels.
----@field properties table<string, any> Custom properties, typed from the map file.
----@field layers (lovex.tiled.TileLayer|lovex.tiled.ObjectLayer)[] Layers in draw order. Groups are flattened in.
----@field tilesets lovex.tiled.Tileset[] Tilesets ordered by firstgid.
+---@field properties table<string, any> Custom properties, typed from the map file (cached table).
+---@field layers (lovex.tiled.TileLayer|lovex.tiled.ObjectLayer)[] Layers in draw order. Groups are flattened in (cached array).
+---@field tilesets lovex.tiled.Tileset[] Tilesets ordered by firstgid (cached array).
 local LovexTiledMap = {}
 
----Gets a layer by name.
+---Gets a layer by name. Returns the same layer object as the corresponding entry in the layers list.
 ---@param name string The layer name.
 ---@return lovex.tiled.TileLayer|lovex.tiled.ObjectLayer|nil layer The layer, or nil if absent.
 function LovexTiledMap:getLayer(name) end
 
----Gets the layer list directly.
----@return (lovex.tiled.TileLayer|lovex.tiled.ObjectLayer)[] layers
+---Gets the cached layer array directly. The array holds TileLayer and ObjectLayer objects in draw order.
+---@return (lovex.tiled.TileLayer|lovex.tiled.ObjectLayer)[] layers Cached layer array.
 function LovexTiledMap:getLayers() end
 
----Gets the tileset list directly.
----@return lovex.tiled.Tileset[] tilesets
+---Gets the cached tileset array directly, ordered by firstgid.
+---@return lovex.tiled.Tileset[] tilesets Cached tileset array.
 function LovexTiledMap:getTilesets() end
 
----Gets the map property table.
----@return table<string, any> properties
+---Gets the cached map property table. Values keep their JSON type (boolean, number or string).
+---@return table<string, any> properties Cached property table.
 function LovexTiledMap:getProperties() end
 
----@return integer width
+---Returns the map width in tiles.
+---@return integer width Width in tiles.
 function LovexTiledMap:getWidth() end
 
----@return integer height
+---Returns the map height in tiles.
+---@return integer height Height in tiles.
 function LovexTiledMap:getHeight() end
 
----@return integer width
+---Returns the tile width in pixels.
+---@return integer width Tile width in pixels.
 function LovexTiledMap:getTileWidth() end
 
----@return integer height
+---Returns the tile height in pixels.
+---@return integer height Tile height in pixels.
 function LovexTiledMap:getTileHeight() end
 
 ---Fields shared by both layer kinds.
@@ -17550,36 +17554,48 @@ function LovexTiledMap:getTileHeight() end
 ---@field properties table<string, any> Custom properties.
 local LovexTiledLayer = {}
 
----@return string name
+---Returns the layer's name.
+---@return string name Layer name.
 function LovexTiledLayer:getName() end
 
----@return table<string, any> properties
+---Returns the cached layer property table. Values keep their JSON type (boolean, number or string).
+---@return table<string, any> properties Cached property table.
 function LovexTiledLayer:getProperties() end
 
----A drawable Tiled tile layer.
+---A drawable Tiled tile layer. Its `width` and `height` equal the owning map's dimensions.
 ---@class lovex.tiled.TileLayer: lovex.tiled.Layer
 ---@field width integer Width in tiles.
 ---@field height integer Height in tiles.
----@field data integer[] Tiled global tile IDs, including flip flags.
+---@field data integer[] Cached array of Tiled global tile IDs in row-major order, including flip flags.
 local LovexTiledTileLayer = {}
 
----Draws the layer relative to the current graphics transform. Honours visibility,
----opacity and tile offsets, and restores the graphics colour it changed.
+---Draws the layer relative to the current graphics transform. Honours visibility, opacity and tile offsets, and restores the graphics state it changed. Requires a created love.graphics module. With a transform argument that transform is applied as-is; with x, y (and optional scale) the layer is translated by (x, y) and uniformly scaled.
+---@overload fun(self: lovex.tiled.TileLayer)
 ---@overload fun(self: lovex.tiled.TileLayer, transform: love.math.Transform)
----@param x? number Horizontal translation. Defaults to zero.
----@param y? number Vertical translation. Defaults to zero.
----@param scale? number Uniform scale. Defaults to one.
+---@param x number Horizontal translation in pixels.
+---@param y number Vertical translation in pixels.
+---@param scale? number Uniform scale factor (> 0). Default 1.
 function LovexTiledTileLayer:draw(x, y, scale) end
 
----@return integer|number[] data Raw tile IDs.
+---Returns the cached array of raw tile IDs in row-major order, including flip flags. That same table is returned on every call.
+---@return integer[] data Raw tile IDs (integer array).
 function LovexTiledTileLayer:getData() end
+
+---Returns the tile layer's width in tiles (the owning map's width).
+---@return integer width Width in tiles.
+function LovexTiledTileLayer:getWidth() end
+
+---Returns the tile layer's height in tiles (the owning map's height).
+---@return integer height Height in tiles.
+function LovexTiledTileLayer:getHeight() end
 
 ---A Tiled object layer.
 ---@class lovex.tiled.ObjectLayer: lovex.tiled.Layer
----@field objects lovex.tiled.Object[] Objects in Tiled order.
+---@field objects lovex.tiled.Object[] Cached array of objects in Tiled order.
 local LovexTiledObjectLayer = {}
 
----@return lovex.tiled.Object[] objects
+---Returns the cached array of objects in Tiled order. That same table is returned on every call.
+---@return lovex.tiled.Object[] objects Cached object array.
 function LovexTiledObjectLayer:getObjects() end
 
 ---A Tiled object. Position is the top-left corner in map coordinates and already
@@ -17612,22 +17628,28 @@ function LovexTiledObjectLayer:getObjects() end
 ---@field image love.graphics.Texture The tileset texture.
 local LovexTiledTileset = {}
 
----@return string name
+---Returns the tileset's name.
+---@return string name Tileset name.
 function LovexTiledTileset:getName() end
 
----@return integer firstgid
+---Returns the tileset's first global tile ID.
+---@return integer firstgid First global tile ID.
 function LovexTiledTileset:getFirstGid() end
 
----@return integer width
+---Returns the tile width in pixels.
+---@return integer width Tile width in pixels.
 function LovexTiledTileset:getTileWidth() end
 
----@return integer height
+---Returns the tile height in pixels.
+---@return integer height Tile height in pixels.
 function LovexTiledTileset:getTileHeight() end
 
----@return integer count
+---Returns the number of tiles fitted to the tileset image.
+---@return integer count Tile count.
 function LovexTiledTileset:getTileCount() end
 
----@return love.graphics.Texture image
+---Returns the tileset texture.
+---@return love.graphics.Texture image Tileset texture.
 function LovexTiledTileset:getImage() end
 
 ---Loads a Tiled map exported as JSON (.tmj) with embedded tilesets.
@@ -17648,995 +17670,1079 @@ lovex.math = {}
 
 ---Creates a 2D vector from an angle and an optional radius in radians and pixels.
 ---@param angle number Angle in radians.
----@param radius? number Distance from the origin. Defaults to 1.
----@return lovex.math.Vec2 vector
+---@param radius? number Distance from the origin. Default 1.
+---@return lovex.math.Vec2 vector New vector (cos(angle)*radius, sin(angle)*radius).
 function lovex.math.polarVec2(angle, radius) end
 
----Clamps value to [min, max]; inverted bounds return the midpoint.
----@param value number
----@param min number
----@param max number
----@return number
+---Clamps value to [min, max]. If min > max, returns the midpoint (min + max) / 2 instead.
+---@param value number Value to clamp.
+---@param min number Lower bound.
+---@param max number Upper bound.
+---@return number result Clamped value or midpoint for inverted bounds.
 function lovex.math.clamp(value, min, max) end
 
----Linearly interpolates from a to b by t.
----@param a number
----@param b number
----@param t number
----@return number
+---Linearly interpolates from a to b by t: a + (b - a) * t. t is not clamped.
+---@param a number Start value.
+---@param b number End value.
+---@param t number Interpolation factor.
+---@return number result Interpolated value.
 function lovex.math.lerp(a, b, t) end
 
----Returns where value sits between a and b; nil when a == b.
----@param a number
----@param b number
----@param value number
----@return number|nil
+---Returns where value sits between a and b: (value - a) / (b - a). Returns nil when a == b.
+---@param a number Range start.
+---@param b number Range end.
+---@param value number Value to locate.
+---@return number|nil result Normalized position, or nil when a == b.
 function lovex.math.inverseLerp(a, b, value) end
 
----Hermite smoothstep between edges a and b.
----@param a number
----@param b number
----@param value number
----@return number
+---Hermite smoothstep between edges a and b. The normalized t is clamped to 0..1 and returned as t*t*(3 - 2*t). When a == b, returns 0 if value < a and 1 otherwise.
+---@param a number First edge.
+---@param b number Second edge.
+---@param value number Input value.
+---@return number result Smoothed value in 0..1.
 function lovex.math.smoothstep(a, b, value) end
 
----Maps value from the input range onto the output range.
----@param value number
----@param inMin number
----@param inMax number
----@param outMin number
----@param outMax number
----@return number
+---Maps value from the input range onto the output range. Returns outMin when inMin == inMax.
+---@param value number Input value.
+---@param inMin number Input range start.
+---@param inMax number Input range end.
+---@param outMin number Output range start.
+---@param outMax number Output range end.
+---@return number result Mapped value.
 function lovex.math.remap(value, inMin, inMax, outMin, outMax) end
 
----Returns -1, 0 or 1.
----@param value number
----@return integer
+---Returns the sign of value: -1 for negative, 0 for zero, 1 for positive.
+---@param value number Input value.
+---@return integer sign -1, 0 or 1.
 function lovex.math.sign(value) end
 
----Rounds half up to the given number of decimal places.
----@param value number
----@param places? integer
----@return number
+---Rounds half up to the given number of decimal places: floor(value * 10^places + 0.5) / 10^places.
+---@param value number Value to round.
+---@param places? integer Number of decimal places; negative places round left of the decimal point. Default 0.
+---@return number result Rounded value.
 function lovex.math.round(value, places) end
 
----Wraps value into [min, max).
----@param value number
----@param min number
----@param max number
----@return number
+---Wraps value into [min, max). Raises an error when max < min; returns min when max == min.
+---@param value number Value to wrap.
+---@param min number Inclusive lower bound.
+---@param max number Exclusive upper bound; must be >= min.
+---@return number result Wrapped value in [min, max).
 function lovex.math.wrap(value, min, max) end
 
----Bounces value between 0 and length.
----@param value number
----@param length number
----@return number
+---Bounces value between 0 and length with a triangle wave. Returns 0 when length <= 0.
+---@param value number Input value.
+---@param length number Positive bounce period length; values <= 0 return 0.
+---@return number result Value in 0..length.
 function lovex.math.pingpong(value, length) end
 
----Moves toward target by at most step without overshooting.
----@param current number
----@param target number
----@param step number
----@return number
+---Moves current toward target by at most step without overshooting. step must be non-negative; negative step raises an error.
+---@param current number Starting value.
+---@param target number Target value.
+---@param step number Maximum movement (>= 0).
+---@return number result New value between current and target.
 function lovex.math.approach(current, target, step) end
 
----Returns true when |a - b| <= |epsilon|; default epsilon is 1e-6.
----@param a number
----@param b number
----@param epsilon? number
----@return boolean
+---Returns true when |a - b| <= |epsilon|. Epsilon is not clamped and its absolute value is used.
+---@param a number First value.
+---@param b number Second value.
+---@param epsilon? number Tolerance; default 1e-6.
+---@return boolean close True when within tolerance.
 function lovex.math.approximately(a, b, epsilon) end
 
 ---Normalizes an angle into [-pi, pi).
----@param radians number
----@return number
+---@param radians number Angle in radians.
+---@return number result Equivalent angle in [-pi, pi).
 function lovex.math.normalizeAngle(radians) end
 
----Returns the shortest signed angle from one direction to another.
----@param from number
----@param to number
----@return number
+---Returns the shortest signed angle from one direction to another, in [-pi, pi).
+---@param from number Source angle in radians.
+---@param to number Target angle in radians.
+---@return number delta Signed shortest delta in [-pi, pi).
 function lovex.math.angleDelta(from, to) end
 
----Interpolates between two angles along the shortest arc.
----@param a number
----@param b number
----@param t number
----@return number
+---Interpolates between two angles along the shortest arc: a + angleDelta(a, b) * t. t is not clamped.
+---@param a number Start angle in radians.
+---@param b number End angle in radians.
+---@param t number Interpolation factor.
+---@return number result Interpolated angle in radians.
 function lovex.math.lerpAngle(a, b, t) end
 
----Returns the 2D distance between two points.
----@param x1 number
----@param y1 number
----@param x2 number
----@param y2 number
----@return number
+---Returns the 2D Euclidean distance between two points.
+---@param x1 number First point x.
+---@param y1 number First point y.
+---@param x2 number Second point x.
+---@param y2 number Second point y.
+---@return number distance Distance between the points.
 function lovex.math.distance(x1, y1, x2, y2) end
 
----A 2D vector. Components are stored inline as doubles.
+---A 2D vector with double-precision components. Components are writable fields; equality and operators use exact component values. `*` and `/` with another vector operate component-wise; scalar `*` and `/` scale all components.
 ---@class lovex.math.Vec2
----@field x number
----@field y number
----@operator add(lovex.math.Vec2): lovex.math.Vec2
----@operator sub(lovex.math.Vec2): lovex.math.Vec2
----@operator unm(): lovex.math.Vec2
----@operator mul(number|lovex.math.Vec2): lovex.math.Vec2
----@operator div(number|lovex.math.Vec2): lovex.math.Vec2
----@operator eq(lovex.math.Vec2): boolean
+---@field x number X-axis x component.
+---@field y number Y-axis y component.
+---@operator add(lovex.math.Vec2): lovex.math.Vec2 Component-wise addition.
+---@operator sub(lovex.math.Vec2): lovex.math.Vec2 Component-wise subtraction.
+---@operator unm(): lovex.math.Vec2 Negated vector.
+---@operator mul(number|lovex.math.Vec2): lovex.math.Vec2 Uniform scalar scaling or component-wise multiplication.
+---@operator div(number|lovex.math.Vec2): lovex.math.Vec2 Uniform scalar division or component-wise division.
+---@operator eq(lovex.math.Vec2): boolean Exact component-wise equality.
 local LovexVec2 = {}
 
----@return lovex.math.Vec2 copy
+---Returns a new vector with the same components.
+---@return lovex.math.Vec2 Independent copy.
 function LovexVec2:copy() end
 
----@return number length
+---Returns the Euclidean length of this vector.
+---@return number Length.
 function LovexVec2:length() end
 
----@return number length
+---Returns the squared Euclidean length (x*x + y*y + ...).
+---@return number Squared length.
 function LovexVec2:lengthSquared() end
 
----@param other lovex.math.Vec2
----@return number dot
+---Returns the dot product with another vector.
+---@param other lovex.math.Vec2 Other vector.
+---@return number Dot product.
 function LovexVec2:dot(other) end
 
----@param other lovex.math.Vec2
----@return number distance
+---Returns the Euclidean distance to another vector.
+---@param other lovex.math.Vec2 Other vector.
+---@return number Distance.
 function LovexVec2:distance(other) end
 
----@param other lovex.math.Vec2
----@return number distance
+---Returns the squared Euclidean distance to another vector.
+---@param other lovex.math.Vec2 Other vector.
+---@return number Squared distance.
 function LovexVec2:distanceSquared(other) end
 
----@return lovex.math.Vec2 vector A new unit vector; zero stays zero.
+---Returns a new unit-length vector. A zero vector returns a zero vector.
+---@return lovex.math.Vec2 vector New unit vector; zero stays zero.
 function LovexVec2:normalized() end
 
----@param other lovex.math.Vec2
----@param t number
----@return lovex.math.Vec2 vector
+---Returns a new vector linearly interpolated to other by t: self + (other - self) * t. t is not clamped.
+---@param other lovex.math.Vec2 Target vector.
+---@param t number Interpolation factor.
+---@return lovex.math.Vec2 Interpolated vector.
 function LovexVec2:lerp(other, t) end
 
----@return number x
----@return number y
+---Returns the x and y components as separate numbers.
+---@return number x component.
+---@return number y component.
 function LovexVec2:unpack() end
 
----@param other lovex.math.Vec2
----@return number cross
+---Returns the 2D scalar cross product self.x * other.y - self.y * other.x.
+---@param other lovex.math.Vec2 Other vector.
+---@return number Signed cross product.
 function LovexVec2:cross(other) end
 
----@param x number
----@param y number
----@return lovex.math.Vec2 self
+---Replaces x and y in place.
+---@param x number New x component.
+---@param y number New y component.
+---@return lovex.math.Vec2 self, for chaining.
 function LovexVec2:set(x, y) end
 
----@param other lovex.math.Vec2
----@return lovex.math.Vec2 self
+---Adds another vector to this vector in place.
+---@param other lovex.math.Vec2 Vector to add.
+---@return lovex.math.Vec2 self, for chaining.
 function LovexVec2:add(other) end
 
----@param other lovex.math.Vec2
----@return lovex.math.Vec2 self
+---Subtracts another vector from this vector in place.
+---@param other lovex.math.Vec2 Vector to subtract.
+---@return lovex.math.Vec2 self, for chaining.
 function LovexVec2:sub(other) end
 
----@param scale number
----@return lovex.math.Vec2 self
+---Multiplies all components by a scalar in place.
+---@param scale number Scalar factor.
+---@return lovex.math.Vec2 self, for chaining.
 function LovexVec2:scale(scale) end
 
----@param other lovex.math.Vec2
----@param scale number
----@return lovex.math.Vec2 self
+---Adds other * scale to this vector in place.
+---@param other lovex.math.Vec2 Vector to add.
+---@param scale number Scale applied to other.
+---@return lovex.math.Vec2 self, for chaining.
 function LovexVec2:addScaled(other, scale) end
 
----@return lovex.math.Vec2 self
+---Normalizes this vector in place. A zero vector stays zero.
+---@return lovex.math.Vec2 self, for chaining.
 function LovexVec2:normalize() end
 
----@return string
+---Returns the concrete type name, "Vec2".
+---@return string type Type name.
 function LovexVec2:type() end
 
----Returns a vector with length at most maxLength.
----@param maxLength number
----@return lovex.math.Vec2 vector
+---Returns a new vector with length at most maxLength, preserving direction. A negative maxLength raises an error.
+---@param maxLength number Maximum length (>= 0).
+---@return lovex.math.Vec2 Clamped vector (new).
 function LovexVec2:clampLength(maxLength) end
 
----Projects this vector onto another vector.
----@param onto lovex.math.Vec2
----@return lovex.math.Vec2 vector
+---Projects this vector onto onto and returns the projected vector. A zero onto vector yields a zero vector.
+---@param onto lovex.math.Vec2 Vector to project onto.
+---@return lovex.math.Vec2 Projected vector (new).
 function LovexVec2:project(onto) end
 
----Reflects across a normal vector.
----@param normal lovex.math.Vec2
----@return lovex.math.Vec2 vector
+---Reflects this vector across normal and returns the reflected vector. A zero normal returns a copy of this vector.
+---@param normal lovex.math.Vec2 Reflection normal.
+---@return lovex.math.Vec2 Reflected vector (new).
 function LovexVec2:reflect(normal) end
 
 ---Returns a perpendicular vector (-y, x).
----@return lovex.math.Vec2 vector
+---@return lovex.math.Vec2 vector New perpendicular vector.
 function LovexVec2:perp() end
 
----Returns the angle in radians.
----@return number angle
+---Returns this vector's angle in radians from the positive x axis, atan2(y, x).
+---@return number angle Angle in radians.
 function LovexVec2:angle() end
 
----Returns a new vector rotated by radians.
----@param radians number
----@return lovex.math.Vec2 vector
+---Returns a new vector rotated counter-clockwise by radians.
+---@param radians number Rotation angle in radians.
+---@return lovex.math.Vec2 Rotated vector (new).
 function LovexVec2:rotated(radians) end
 
----Rotates this vector in place by radians.
----@param radians number
----@return lovex.math.Vec2 self
+---Rotates this vector in place counter-clockwise by radians.
+---@param radians number Rotation angle in radians.
+---@return lovex.math.Vec2 self, for chaining.
 function LovexVec2:rotate(radians) end
 
----Returns the signed shortest angle to another vector.
----@param other lovex.math.Vec2
----@return number angle
+---Returns the signed shortest angle from this vector to other, atan2(cross, dot), in [-pi, pi].
+---@param other lovex.math.Vec2 Target vector.
+---@return number Signed angle in radians.
 function LovexVec2:angleTo(other) end
 
+---Constructor table for lovex.math.Vec2. Calling it with 2 optional numbers creates a new vector; omitted components default to 0.
 ---@class lovex.math.Vec2Constructor
 ---@operator call(...): lovex.math.Vec2
+---@overload fun(x?: number, y?: number): lovex.math.Vec2
 lovex.math.Vec2 = {}
 
----Creates a vector from an angle in radians and optional radius.
----@param angle number
----@param radius? number
----@return lovex.math.Vec2 vector
+---Creates a vector from an angle in radians and optional radius. Equivalent to polarVec2.
+---@param angle number Angle in radians.
+---@param radius? number Distance from the origin. Default 1.
+---@return lovex.math.Vec2 vector New vector.
 function lovex.math.Vec2.fromAngle(angle, radius) end
 
----Returns a copy of v. Static form of Vec2:copy().
----@param v lovex.math.Vec2
----@return lovex.math.Vec2 copy
+---Returns a copy of v. Static form of copy().
+---@param v lovex.math.Vec2 Vector to inspect.
+---@return lovex.math.Vec2 Independent copy.
 function lovex.math.Vec2.copy(v) end
 
----Returns the length of v. Static form of Vec2:length().
----@param v lovex.math.Vec2
----@return number length
+---Returns the length of v. Static form of length().
+---@param v lovex.math.Vec2 Vector to inspect.
+---@return number Length.
 function lovex.math.Vec2.length(v) end
 
----Returns the squared length of v. Static form of Vec2:lengthSquared().
----@param v lovex.math.Vec2
----@return number lengthSquared
+---Returns the squared length of v. Static form of lengthSquared().
+---@param v lovex.math.Vec2 Vector to inspect.
+---@return number Squared length.
 function lovex.math.Vec2.lengthSquared(v) end
 
----Returns the dot product. Static form of Vec2:dot().
----@param v lovex.math.Vec2
----@param other lovex.math.Vec2
----@return number dot
+---Returns the dot product of v and other. Static form of dot().
+---@param v lovex.math.Vec2 Vector to inspect.
+---@param other lovex.math.Vec2 Other vector.
+---@return number Dot product.
 function lovex.math.Vec2.dot(v, other) end
 
----Returns the distance to other. Static form of Vec2:distance().
----@param v lovex.math.Vec2
----@param other lovex.math.Vec2
----@return number distance
+---Returns the distance between v and other. Static form of distance().
+---@param v lovex.math.Vec2 Vector to inspect.
+---@param other lovex.math.Vec2 Other vector.
+---@return number Distance.
 function lovex.math.Vec2.distance(v, other) end
 
----Returns the squared distance to other. Static form of Vec2:distanceSquared().
----@param v lovex.math.Vec2
----@param other lovex.math.Vec2
----@return number distanceSquared
+---Returns the squared distance between v and other. Static form of distanceSquared().
+---@param v lovex.math.Vec2 Vector to inspect.
+---@param other lovex.math.Vec2 Other vector.
+---@return number Squared distance.
 function lovex.math.Vec2.distanceSquared(v, other) end
 
----Returns a new unit vector. Static form of Vec2:normalized().
----@param v lovex.math.Vec2
----@return lovex.math.Vec2 vector
+---Returns a new unit vector from v; zero stays zero. Static form of normalized().
+---@param v lovex.math.Vec2 Vector to inspect.
+---@return lovex.math.Vec2 New unit vector.
 function lovex.math.Vec2.normalized(v) end
 
----Interpolates to other. Static form of Vec2:lerp().
----@param v lovex.math.Vec2
----@param other lovex.math.Vec2
----@param t number
----@return lovex.math.Vec2 vector
+---Interpolates from v to other by t. Static form of lerp().
+---@param v lovex.math.Vec2 Vector to inspect.
+---@param other lovex.math.Vec2 Target vector.
+---@param t number Interpolation factor.
+---@return lovex.math.Vec2 Interpolated vector.
 function lovex.math.Vec2.lerp(v, other, t) end
 
----Returns components x and y. Static form of Vec2:unpack().
----@param v lovex.math.Vec2
----@return number x
----@return number y
+---Returns the components of v as x and y. Static form of unpack().
+---@param v lovex.math.Vec2 Vector to inspect.
+---@return number x component.
+---@return number y component.
 function lovex.math.Vec2.unpack(v) end
 
----Returns the 2D cross product. Static form of Vec2:cross().
----@param v lovex.math.Vec2
----@param other lovex.math.Vec2
----@return number cross
+---Returns the 2D scalar cross product of v and other. Static form of cross().
+---@param v lovex.math.Vec2 Vector to inspect.
+---@param other lovex.math.Vec2 Other vector.
+---@return number Signed cross product.
 function lovex.math.Vec2.cross(v, other) end
 
----Returns a perpendicular vector. Static form of Vec2:perp().
----@param v lovex.math.Vec2
----@return lovex.math.Vec2 vector
+---Returns a perpendicular vector (-y, x). Static form of perp().
+---@param v lovex.math.Vec2 Vector to inspect.
+---@return lovex.math.Vec2 New perpendicular vector.
 function lovex.math.Vec2.perp(v) end
 
----Returns the angle in radians. Static form of Vec2:angle().
----@param v lovex.math.Vec2
----@return number angle
+---Returns the angle of v in radians. Static form of angle().
+---@param v lovex.math.Vec2 Vector to inspect.
+---@return number Angle in radians.
 function lovex.math.Vec2.angle(v) end
 
----Returns a new rotated vector. Static form of Vec2:rotated().
----@param v lovex.math.Vec2
----@param radians number
----@return lovex.math.Vec2 vector
+---Returns a new vector rotated by radians. Static form of rotated().
+---@param v lovex.math.Vec2 Vector to inspect.
+---@param radians number Rotation angle in radians.
+---@return lovex.math.Vec2 Rotated vector.
 function lovex.math.Vec2.rotated(v, radians) end
 
----Rotates v in place. Static form of Vec2:rotate().
----@param v lovex.math.Vec2
----@param radians number
----@return lovex.math.Vec2 self
+---Rotates v in place by radians and returns it. Static form of rotate().
+---@param v lovex.math.Vec2 Vector to inspect.
+---@param radians number Rotation angle in radians.
+---@return lovex.math.Vec2 v, for chaining.
 function lovex.math.Vec2.rotate(v, radians) end
 
----Returns the signed shortest angle to other. Static form of Vec2:angleTo().
----@param v lovex.math.Vec2
----@param other lovex.math.Vec2
----@return number angle
+---Returns the signed shortest angle from v to other. Static form of angleTo().
+---@param v lovex.math.Vec2 Vector to inspect.
+---@param other lovex.math.Vec2 Target vector.
+---@return number Signed angle in radians.
 function lovex.math.Vec2.angleTo(v, other) end
 
----Clamps v's length. Static form of Vec2:clampLength().
----@param v lovex.math.Vec2
----@param maxLength number
----@return lovex.math.Vec2 vector
+---Returns v with length clamped to maxLength; negative maxLength raises an error. Static form of clampLength().
+---@param v lovex.math.Vec2 Vector to inspect.
+---@param maxLength number Maximum length (>= 0).
+---@return lovex.math.Vec2 Clamped vector.
 function lovex.math.Vec2.clampLength(v, maxLength) end
 
----Projects v onto another vector. Static form of Vec2:project().
----@param v lovex.math.Vec2
----@param onto lovex.math.Vec2
----@return lovex.math.Vec2 vector
+---Projects v onto onto. Static form of project().
+---@param v lovex.math.Vec2 Vector to inspect.
+---@param onto lovex.math.Vec2 Vector to project onto.
+---@return lovex.math.Vec2 Projected vector.
 function lovex.math.Vec2.project(v, onto) end
 
----Reflects v across a normal vector. Static form of Vec2:reflect().
----@param v lovex.math.Vec2
----@param normal lovex.math.Vec2
----@return lovex.math.Vec2 vector
+---Reflects v across normal. Static form of reflect().
+---@param v lovex.math.Vec2 Vector to inspect.
+---@param normal lovex.math.Vec2 Reflection normal.
+---@return lovex.math.Vec2 Reflected vector.
 function lovex.math.Vec2.reflect(v, normal) end
 
----Replaces v's components. Static form of Vec2:set().
----@param v lovex.math.Vec2
----@param x number
----@param y number
----@return lovex.math.Vec2 self
+---Replaces x and y of v in place and returns it. Static form of set().
+---@param v lovex.math.Vec2 Vector to inspect.
+---@param x number New x component.
+---@param y number New y component.
+---@return lovex.math.Vec2 v, for chaining.
 function lovex.math.Vec2.set(v, x, y) end
 
----Adds other to v in place. Static form of Vec2:add().
----@param v lovex.math.Vec2
----@param other lovex.math.Vec2
----@return lovex.math.Vec2 self
+---Adds other to v in place and returns v. Static form of add().
+---@param v lovex.math.Vec2 Vector to inspect.
+---@param other lovex.math.Vec2 Vector to add.
+---@return lovex.math.Vec2 v, for chaining.
 function lovex.math.Vec2.add(v, other) end
 
----Subtracts other from v in place. Static form of Vec2:sub().
----@param v lovex.math.Vec2
----@param other lovex.math.Vec2
----@return lovex.math.Vec2 self
+---Subtracts other from v in place and returns v. Static form of sub().
+---@param v lovex.math.Vec2 Vector to inspect.
+---@param other lovex.math.Vec2 Vector to subtract.
+---@return lovex.math.Vec2 v, for chaining.
 function lovex.math.Vec2.sub(v, other) end
 
----Scales v in place. Static form of Vec2:scale().
----@param v lovex.math.Vec2
----@param scale number
----@return lovex.math.Vec2 self
+---Scales v in place and returns it. Static form of scale().
+---@param v lovex.math.Vec2 Vector to inspect.
+---@param scale number Scalar factor.
+---@return lovex.math.Vec2 v, for chaining.
 function lovex.math.Vec2.scale(v, scale) end
 
----Adds other * scale to v in place. Static form of Vec2:addScaled().
----@param v lovex.math.Vec2
----@param other lovex.math.Vec2
----@param scale number
----@return lovex.math.Vec2 self
+---Adds other * scale to v in place and returns v. Static form of addScaled().
+---@param v lovex.math.Vec2 Vector to inspect.
+---@param other lovex.math.Vec2 Vector to add.
+---@param scale number Scale applied to other.
+---@return lovex.math.Vec2 v, for chaining.
 function lovex.math.Vec2.addScaled(v, other, scale) end
 
----Normalizes v in place. Static form of Vec2:normalize().
----@param v lovex.math.Vec2
----@return lovex.math.Vec2 self
+---Normalizes v in place and returns it. Static form of normalize().
+---@param v lovex.math.Vec2 Vector to inspect.
+---@return lovex.math.Vec2 v, for chaining.
 function lovex.math.Vec2.normalize(v) end
 
----Returns the concrete type name. Static form of Vec2:type().
----@param v lovex.math.Vec2
----@return string
+---Returns the concrete type name of v. Static form of type().
+---@param v lovex.math.Vec2 Vector to inspect.
+---@return string Type name.
 function lovex.math.Vec2.type(v) end
 
----A 3D vector. Components are stored inline as doubles.
+---A 3D vector with double-precision components. Components are writable fields; equality and operators use exact component values. `*` and `/` with another vector operate component-wise; scalar `*` and `/` scale all components.
 ---@class lovex.math.Vec3
----@field x number
----@field y number
----@field z number
----@operator add(lovex.math.Vec3): lovex.math.Vec3
----@operator sub(lovex.math.Vec3): lovex.math.Vec3
----@operator unm(): lovex.math.Vec3
----@operator mul(number|lovex.math.Vec3): lovex.math.Vec3
----@operator div(number|lovex.math.Vec3): lovex.math.Vec3
----@operator eq(lovex.math.Vec3): boolean
+---@field x number X-axis x component.
+---@field y number Y-axis y component.
+---@field z number Z-axis z component.
+---@operator add(lovex.math.Vec3): lovex.math.Vec3 Component-wise addition.
+---@operator sub(lovex.math.Vec3): lovex.math.Vec3 Component-wise subtraction.
+---@operator unm(): lovex.math.Vec3 Negated vector.
+---@operator mul(number|lovex.math.Vec3): lovex.math.Vec3 Uniform scalar scaling or component-wise multiplication.
+---@operator div(number|lovex.math.Vec3): lovex.math.Vec3 Uniform scalar division or component-wise division.
+---@operator eq(lovex.math.Vec3): boolean Exact component-wise equality.
 local LovexVec3 = {}
 
----@return lovex.math.Vec3 copy
+---Returns a new vector with the same components.
+---@return lovex.math.Vec3 Independent copy.
 function LovexVec3:copy() end
 
----@return number length
+---Returns the Euclidean length of this vector.
+---@return number Length.
 function LovexVec3:length() end
 
----@return number length
+---Returns the squared Euclidean length (x*x + y*y + ...).
+---@return number Squared length.
 function LovexVec3:lengthSquared() end
 
----@param other lovex.math.Vec3
----@return number dot
+---Returns the dot product with another vector.
+---@param other lovex.math.Vec3 Other vector.
+---@return number Dot product.
 function LovexVec3:dot(other) end
 
----@param other lovex.math.Vec3
----@return number distance
+---Returns the Euclidean distance to another vector.
+---@param other lovex.math.Vec3 Other vector.
+---@return number Distance.
 function LovexVec3:distance(other) end
 
----@param other lovex.math.Vec3
----@return number distance
+---Returns the squared Euclidean distance to another vector.
+---@param other lovex.math.Vec3 Other vector.
+---@return number Squared distance.
 function LovexVec3:distanceSquared(other) end
 
----@return lovex.math.Vec3 vector
+---Returns a new unit-length vector. A zero vector returns a zero vector.
+---@return lovex.math.Vec3 vector New unit vector; zero stays zero.
 function LovexVec3:normalized() end
 
----@param other lovex.math.Vec3
----@param t number
----@return lovex.math.Vec3 vector
+---Returns a new vector linearly interpolated to other by t: self + (other - self) * t. t is not clamped.
+---@param other lovex.math.Vec3 Target vector.
+---@param t number Interpolation factor.
+---@return lovex.math.Vec3 Interpolated vector.
 function LovexVec3:lerp(other, t) end
 
----@return number x
----@return number y
----@return number z
+---Returns the x, y and z components as separate numbers.
+---@return number x component.
+---@return number y component.
+---@return number z component.
 function LovexVec3:unpack() end
 
----@param other lovex.math.Vec3
----@return lovex.math.Vec3 vector
+---Returns the 3D cross product with another vector.
+---@param other lovex.math.Vec3 Other vector.
+---@return lovex.math.Vec3 Cross-product vector.
 function LovexVec3:cross(other) end
 
----@param x number
----@param y number
----@param z number
----@return lovex.math.Vec3 self
+---Replaces x, y and z in place.
+---@param x number New x component.
+---@param y number New y component.
+---@param z number New z component.
+---@return lovex.math.Vec3 self, for chaining.
 function LovexVec3:set(x, y, z) end
 
----@param other lovex.math.Vec3
----@return lovex.math.Vec3 self
+---Adds another vector to this vector in place.
+---@param other lovex.math.Vec3 Vector to add.
+---@return lovex.math.Vec3 self, for chaining.
 function LovexVec3:add(other) end
 
----@param other lovex.math.Vec3
----@return lovex.math.Vec3 self
+---Subtracts another vector from this vector in place.
+---@param other lovex.math.Vec3 Vector to subtract.
+---@return lovex.math.Vec3 self, for chaining.
 function LovexVec3:sub(other) end
 
----@param scale number
----@return lovex.math.Vec3 self
+---Multiplies all components by a scalar in place.
+---@param scale number Scalar factor.
+---@return lovex.math.Vec3 self, for chaining.
 function LovexVec3:scale(scale) end
 
----@param other lovex.math.Vec3
----@param scale number
----@return lovex.math.Vec3 self
+---Adds other * scale to this vector in place.
+---@param other lovex.math.Vec3 Vector to add.
+---@param scale number Scale applied to other.
+---@return lovex.math.Vec3 self, for chaining.
 function LovexVec3:addScaled(other, scale) end
 
----@return lovex.math.Vec3 self
+---Normalizes this vector in place. A zero vector stays zero.
+---@return lovex.math.Vec3 self, for chaining.
 function LovexVec3:normalize() end
 
----@return string
+---Returns the concrete type name, "Vec3".
+---@return string type Type name.
 function LovexVec3:type() end
 
----@param maxLength number
----@return lovex.math.Vec3 vector
+---Returns a new vector with length at most maxLength, preserving direction. A negative maxLength raises an error.
+---@param maxLength number Maximum length (>= 0).
+---@return lovex.math.Vec3 Clamped vector (new).
 function LovexVec3:clampLength(maxLength) end
 
----@param onto lovex.math.Vec3
----@return lovex.math.Vec3 vector
+---Projects this vector onto onto and returns the projected vector. A zero onto vector yields a zero vector.
+---@param onto lovex.math.Vec3 Vector to project onto.
+---@return lovex.math.Vec3 Projected vector (new).
 function LovexVec3:project(onto) end
 
----@param normal lovex.math.Vec3
----@return lovex.math.Vec3 vector
+---Reflects this vector across normal and returns the reflected vector. A zero normal returns a copy of this vector.
+---@param normal lovex.math.Vec3 Reflection normal.
+---@return lovex.math.Vec3 Reflected vector (new).
 function LovexVec3:reflect(normal) end
 
+---Constructor table for lovex.math.Vec3. Calling it with 3 optional numbers creates a new vector; omitted components default to 0.
 ---@class lovex.math.Vec3Constructor
 ---@operator call(...): lovex.math.Vec3
+---@overload fun(x?: number, y?: number, z?: number): lovex.math.Vec3
 lovex.math.Vec3 = {}
 
----Returns a copy of v. Static form of Vec3:copy().
----@param v lovex.math.Vec3
----@return lovex.math.Vec3 copy
+---Returns a copy of v. Static form of copy().
+---@param v lovex.math.Vec3 Vector to inspect.
+---@return lovex.math.Vec3 Independent copy.
 function lovex.math.Vec3.copy(v) end
 
----Returns the length of v. Static form of Vec3:length().
----@param v lovex.math.Vec3
----@return number length
+---Returns the length of v. Static form of length().
+---@param v lovex.math.Vec3 Vector to inspect.
+---@return number Length.
 function lovex.math.Vec3.length(v) end
 
----Returns the squared length of v. Static form of Vec3:lengthSquared().
----@param v lovex.math.Vec3
----@return number lengthSquared
+---Returns the squared length of v. Static form of lengthSquared().
+---@param v lovex.math.Vec3 Vector to inspect.
+---@return number Squared length.
 function lovex.math.Vec3.lengthSquared(v) end
 
----Returns the dot product. Static form of Vec3:dot().
----@param v lovex.math.Vec3
----@param other lovex.math.Vec3
----@return number dot
+---Returns the dot product of v and other. Static form of dot().
+---@param v lovex.math.Vec3 Vector to inspect.
+---@param other lovex.math.Vec3 Other vector.
+---@return number Dot product.
 function lovex.math.Vec3.dot(v, other) end
 
----Returns the distance to other. Static form of Vec3:distance().
----@param v lovex.math.Vec3
----@param other lovex.math.Vec3
----@return number distance
+---Returns the distance between v and other. Static form of distance().
+---@param v lovex.math.Vec3 Vector to inspect.
+---@param other lovex.math.Vec3 Other vector.
+---@return number Distance.
 function lovex.math.Vec3.distance(v, other) end
 
----Returns the squared distance to other. Static form of Vec3:distanceSquared().
----@param v lovex.math.Vec3
----@param other lovex.math.Vec3
----@return number distanceSquared
+---Returns the squared distance between v and other. Static form of distanceSquared().
+---@param v lovex.math.Vec3 Vector to inspect.
+---@param other lovex.math.Vec3 Other vector.
+---@return number Squared distance.
 function lovex.math.Vec3.distanceSquared(v, other) end
 
----Returns a new unit vector. Static form of Vec3:normalized().
----@param v lovex.math.Vec3
----@return lovex.math.Vec3 vector
+---Returns a new unit vector from v; zero stays zero. Static form of normalized().
+---@param v lovex.math.Vec3 Vector to inspect.
+---@return lovex.math.Vec3 New unit vector.
 function lovex.math.Vec3.normalized(v) end
 
----Interpolates to other. Static form of Vec3:lerp().
----@param v lovex.math.Vec3
----@param other lovex.math.Vec3
----@param t number
----@return lovex.math.Vec3 vector
+---Interpolates from v to other by t. Static form of lerp().
+---@param v lovex.math.Vec3 Vector to inspect.
+---@param other lovex.math.Vec3 Target vector.
+---@param t number Interpolation factor.
+---@return lovex.math.Vec3 Interpolated vector.
 function lovex.math.Vec3.lerp(v, other, t) end
 
----Returns components x, y and z. Static form of Vec3:unpack().
----@param v lovex.math.Vec3
----@return number x
----@return number y
----@return number z
+---Returns the components of v as x, y and z. Static form of unpack().
+---@param v lovex.math.Vec3 Vector to inspect.
+---@return number x component.
+---@return number y component.
+---@return number z component.
 function lovex.math.Vec3.unpack(v) end
 
----Returns the 3D cross product. Static form of Vec3:cross().
----@param v lovex.math.Vec3
----@param other lovex.math.Vec3
----@return lovex.math.Vec3 vector
+---Returns the 3D cross product of v and other. Static form of cross().
+---@param v lovex.math.Vec3 Vector to inspect.
+---@param other lovex.math.Vec3 Other vector.
+---@return lovex.math.Vec3 Cross-product vector.
 function lovex.math.Vec3.cross(v, other) end
 
----Clamps v's length. Static form of Vec3:clampLength().
----@param v lovex.math.Vec3
----@param maxLength number
----@return lovex.math.Vec3 vector
+---Returns v with length clamped to maxLength; negative maxLength raises an error. Static form of clampLength().
+---@param v lovex.math.Vec3 Vector to inspect.
+---@param maxLength number Maximum length (>= 0).
+---@return lovex.math.Vec3 Clamped vector.
 function lovex.math.Vec3.clampLength(v, maxLength) end
 
----Projects v onto another vector. Static form of Vec3:project().
----@param v lovex.math.Vec3
----@param onto lovex.math.Vec3
----@return lovex.math.Vec3 vector
+---Projects v onto onto. Static form of project().
+---@param v lovex.math.Vec3 Vector to inspect.
+---@param onto lovex.math.Vec3 Vector to project onto.
+---@return lovex.math.Vec3 Projected vector.
 function lovex.math.Vec3.project(v, onto) end
 
----Reflects v across a normal vector. Static form of Vec3:reflect().
----@param v lovex.math.Vec3
----@param normal lovex.math.Vec3
----@return lovex.math.Vec3 vector
+---Reflects v across normal. Static form of reflect().
+---@param v lovex.math.Vec3 Vector to inspect.
+---@param normal lovex.math.Vec3 Reflection normal.
+---@return lovex.math.Vec3 Reflected vector.
 function lovex.math.Vec3.reflect(v, normal) end
 
----Replaces v's components. Static form of Vec3:set().
----@param v lovex.math.Vec3
----@param x number
----@param y number
----@param z number
----@return lovex.math.Vec3 self
+---Replaces x, y and z of v in place and returns it. Static form of set().
+---@param v lovex.math.Vec3 Vector to inspect.
+---@param x number New x component.
+---@param y number New y component.
+---@param z number New z component.
+---@return lovex.math.Vec3 v, for chaining.
 function lovex.math.Vec3.set(v, x, y, z) end
 
----Adds other to v in place. Static form of Vec3:add().
----@param v lovex.math.Vec3
----@param other lovex.math.Vec3
----@return lovex.math.Vec3 self
+---Adds other to v in place and returns v. Static form of add().
+---@param v lovex.math.Vec3 Vector to inspect.
+---@param other lovex.math.Vec3 Vector to add.
+---@return lovex.math.Vec3 v, for chaining.
 function lovex.math.Vec3.add(v, other) end
 
----Subtracts other from v in place. Static form of Vec3:sub().
----@param v lovex.math.Vec3
----@param other lovex.math.Vec3
----@return lovex.math.Vec3 self
+---Subtracts other from v in place and returns v. Static form of sub().
+---@param v lovex.math.Vec3 Vector to inspect.
+---@param other lovex.math.Vec3 Vector to subtract.
+---@return lovex.math.Vec3 v, for chaining.
 function lovex.math.Vec3.sub(v, other) end
 
----Scales v in place. Static form of Vec3:scale().
----@param v lovex.math.Vec3
----@param scale number
----@return lovex.math.Vec3 self
+---Scales v in place and returns it. Static form of scale().
+---@param v lovex.math.Vec3 Vector to inspect.
+---@param scale number Scalar factor.
+---@return lovex.math.Vec3 v, for chaining.
 function lovex.math.Vec3.scale(v, scale) end
 
----Adds other * scale to v in place. Static form of Vec3:addScaled().
----@param v lovex.math.Vec3
----@param other lovex.math.Vec3
----@param scale number
----@return lovex.math.Vec3 self
+---Adds other * scale to v in place and returns v. Static form of addScaled().
+---@param v lovex.math.Vec3 Vector to inspect.
+---@param other lovex.math.Vec3 Vector to add.
+---@param scale number Scale applied to other.
+---@return lovex.math.Vec3 v, for chaining.
 function lovex.math.Vec3.addScaled(v, other, scale) end
 
----Normalizes v in place. Static form of Vec3:normalize().
----@param v lovex.math.Vec3
----@return lovex.math.Vec3 self
+---Normalizes v in place and returns it. Static form of normalize().
+---@param v lovex.math.Vec3 Vector to inspect.
+---@return lovex.math.Vec3 v, for chaining.
 function lovex.math.Vec3.normalize(v) end
 
----Returns the concrete type name. Static form of Vec3:type().
----@param v lovex.math.Vec3
----@return string
+---Returns the concrete type name of v. Static form of type().
+---@param v lovex.math.Vec3 Vector to inspect.
+---@return string Type name.
 function lovex.math.Vec3.type(v) end
 
----A 4D vector. Components are stored inline as doubles.
+---A 4D vector with double-precision components. Components are writable fields; equality and operators use exact component values. `*` and `/` with another vector operate component-wise; scalar `*` and `/` scale all components.
 ---@class lovex.math.Vec4
----@field x number
----@field y number
----@field z number
----@field w number
----@operator add(lovex.math.Vec4): lovex.math.Vec4
----@operator sub(lovex.math.Vec4): lovex.math.Vec4
----@operator unm(): lovex.math.Vec4
----@operator mul(number|lovex.math.Vec4): lovex.math.Vec4
----@operator div(number|lovex.math.Vec4): lovex.math.Vec4
----@operator eq(lovex.math.Vec4): boolean
+---@field x number X-axis x component.
+---@field y number Y-axis y component.
+---@field z number Z-axis z component.
+---@field w number W-axis w component.
+---@operator add(lovex.math.Vec4): lovex.math.Vec4 Component-wise addition.
+---@operator sub(lovex.math.Vec4): lovex.math.Vec4 Component-wise subtraction.
+---@operator unm(): lovex.math.Vec4 Negated vector.
+---@operator mul(number|lovex.math.Vec4): lovex.math.Vec4 Uniform scalar scaling or component-wise multiplication.
+---@operator div(number|lovex.math.Vec4): lovex.math.Vec4 Uniform scalar division or component-wise division.
+---@operator eq(lovex.math.Vec4): boolean Exact component-wise equality.
 local LovexVec4 = {}
 
----@return lovex.math.Vec4 copy
+---Returns a new vector with the same components.
+---@return lovex.math.Vec4 Independent copy.
 function LovexVec4:copy() end
 
----@return number length
+---Returns the Euclidean length of this vector.
+---@return number Length.
 function LovexVec4:length() end
 
----@return number length
+---Returns the squared Euclidean length (x*x + y*y + ...).
+---@return number Squared length.
 function LovexVec4:lengthSquared() end
 
----@param other lovex.math.Vec4
----@return number dot
+---Returns the dot product with another vector.
+---@param other lovex.math.Vec4 Other vector.
+---@return number Dot product.
 function LovexVec4:dot(other) end
 
----@param other lovex.math.Vec4
----@return number distance
+---Returns the Euclidean distance to another vector.
+---@param other lovex.math.Vec4 Other vector.
+---@return number Distance.
 function LovexVec4:distance(other) end
 
----@param other lovex.math.Vec4
----@return number distance
+---Returns the squared Euclidean distance to another vector.
+---@param other lovex.math.Vec4 Other vector.
+---@return number Squared distance.
 function LovexVec4:distanceSquared(other) end
 
----@return lovex.math.Vec4 vector
+---Returns a new unit-length vector. A zero vector returns a zero vector.
+---@return lovex.math.Vec4 vector New unit vector; zero stays zero.
 function LovexVec4:normalized() end
 
----@param other lovex.math.Vec4
----@param t number
----@return lovex.math.Vec4 vector
+---Returns a new vector linearly interpolated to other by t: self + (other - self) * t. t is not clamped.
+---@param other lovex.math.Vec4 Target vector.
+---@param t number Interpolation factor.
+---@return lovex.math.Vec4 Interpolated vector.
 function LovexVec4:lerp(other, t) end
 
----@return number x
----@return number y
----@return number z
----@return number w
+---Returns the x, y, z and w components as separate numbers.
+---@return number x component.
+---@return number y component.
+---@return number z component.
+---@return number w component.
 function LovexVec4:unpack() end
 
----@param x number
----@param y number
----@param z number
----@param w number
----@return lovex.math.Vec4 self
+---Replaces x, y, z and w in place.
+---@param x number New x component.
+---@param y number New y component.
+---@param z number New z component.
+---@param w number New w component.
+---@return lovex.math.Vec4 self, for chaining.
 function LovexVec4:set(x, y, z, w) end
 
----@param other lovex.math.Vec4
----@return lovex.math.Vec4 self
+---Adds another vector to this vector in place.
+---@param other lovex.math.Vec4 Vector to add.
+---@return lovex.math.Vec4 self, for chaining.
 function LovexVec4:add(other) end
 
----@param other lovex.math.Vec4
----@return lovex.math.Vec4 self
+---Subtracts another vector from this vector in place.
+---@param other lovex.math.Vec4 Vector to subtract.
+---@return lovex.math.Vec4 self, for chaining.
 function LovexVec4:sub(other) end
 
----@param scale number
----@return lovex.math.Vec4 self
+---Multiplies all components by a scalar in place.
+---@param scale number Scalar factor.
+---@return lovex.math.Vec4 self, for chaining.
 function LovexVec4:scale(scale) end
 
----@param other lovex.math.Vec4
----@param scale number
----@return lovex.math.Vec4 self
+---Adds other * scale to this vector in place.
+---@param other lovex.math.Vec4 Vector to add.
+---@param scale number Scale applied to other.
+---@return lovex.math.Vec4 self, for chaining.
 function LovexVec4:addScaled(other, scale) end
 
----@return lovex.math.Vec4 self
+---Normalizes this vector in place. A zero vector stays zero.
+---@return lovex.math.Vec4 self, for chaining.
 function LovexVec4:normalize() end
 
----@return string
+---Returns the concrete type name, "Vec4".
+---@return string type Type name.
 function LovexVec4:type() end
 
----@param maxLength number
----@return lovex.math.Vec4 vector
+---Returns a new vector with length at most maxLength, preserving direction. A negative maxLength raises an error.
+---@param maxLength number Maximum length (>= 0).
+---@return lovex.math.Vec4 Clamped vector (new).
 function LovexVec4:clampLength(maxLength) end
 
----@param onto lovex.math.Vec4
----@return lovex.math.Vec4 vector
+---Projects this vector onto onto and returns the projected vector. A zero onto vector yields a zero vector.
+---@param onto lovex.math.Vec4 Vector to project onto.
+---@return lovex.math.Vec4 Projected vector (new).
 function LovexVec4:project(onto) end
 
----@param normal lovex.math.Vec4
----@return lovex.math.Vec4 vector
+---Reflects this vector across normal and returns the reflected vector. A zero normal returns a copy of this vector.
+---@param normal lovex.math.Vec4 Reflection normal.
+---@return lovex.math.Vec4 Reflected vector (new).
 function LovexVec4:reflect(normal) end
 
+---Constructor table for lovex.math.Vec4. Calling it with 4 optional numbers creates a new vector; omitted components default to 0.
 ---@class lovex.math.Vec4Constructor
 ---@operator call(...): lovex.math.Vec4
+---@overload fun(x?: number, y?: number, z?: number, w?: number): lovex.math.Vec4
 lovex.math.Vec4 = {}
 
----Returns a copy of v. Static form of Vec4:copy().
----@param v lovex.math.Vec4
----@return lovex.math.Vec4 copy
+---Returns a copy of v. Static form of copy().
+---@param v lovex.math.Vec4 Vector to inspect.
+---@return lovex.math.Vec4 Independent copy.
 function lovex.math.Vec4.copy(v) end
 
----Returns the length of v. Static form of Vec4:length().
----@param v lovex.math.Vec4
----@return number length
+---Returns the length of v. Static form of length().
+---@param v lovex.math.Vec4 Vector to inspect.
+---@return number Length.
 function lovex.math.Vec4.length(v) end
 
----Returns the squared length of v. Static form of Vec4:lengthSquared().
----@param v lovex.math.Vec4
----@return number lengthSquared
+---Returns the squared length of v. Static form of lengthSquared().
+---@param v lovex.math.Vec4 Vector to inspect.
+---@return number Squared length.
 function lovex.math.Vec4.lengthSquared(v) end
 
----Returns the dot product. Static form of Vec4:dot().
----@param v lovex.math.Vec4
----@param other lovex.math.Vec4
----@return number dot
+---Returns the dot product of v and other. Static form of dot().
+---@param v lovex.math.Vec4 Vector to inspect.
+---@param other lovex.math.Vec4 Other vector.
+---@return number Dot product.
 function lovex.math.Vec4.dot(v, other) end
 
----Returns the distance to other. Static form of Vec4:distance().
----@param v lovex.math.Vec4
----@param other lovex.math.Vec4
----@return number distance
+---Returns the distance between v and other. Static form of distance().
+---@param v lovex.math.Vec4 Vector to inspect.
+---@param other lovex.math.Vec4 Other vector.
+---@return number Distance.
 function lovex.math.Vec4.distance(v, other) end
 
----Returns the squared distance to other. Static form of Vec4:distanceSquared().
----@param v lovex.math.Vec4
----@param other lovex.math.Vec4
----@return number distanceSquared
+---Returns the squared distance between v and other. Static form of distanceSquared().
+---@param v lovex.math.Vec4 Vector to inspect.
+---@param other lovex.math.Vec4 Other vector.
+---@return number Squared distance.
 function lovex.math.Vec4.distanceSquared(v, other) end
 
----Returns a new unit vector. Static form of Vec4:normalized().
----@param v lovex.math.Vec4
----@return lovex.math.Vec4 vector
+---Returns a new unit vector from v; zero stays zero. Static form of normalized().
+---@param v lovex.math.Vec4 Vector to inspect.
+---@return lovex.math.Vec4 New unit vector.
 function lovex.math.Vec4.normalized(v) end
 
----Interpolates to other. Static form of Vec4:lerp().
----@param v lovex.math.Vec4
----@param other lovex.math.Vec4
----@param t number
----@return lovex.math.Vec4 vector
+---Interpolates from v to other by t. Static form of lerp().
+---@param v lovex.math.Vec4 Vector to inspect.
+---@param other lovex.math.Vec4 Target vector.
+---@param t number Interpolation factor.
+---@return lovex.math.Vec4 Interpolated vector.
 function lovex.math.Vec4.lerp(v, other, t) end
 
----Returns components x, y, z and w. Static form of Vec4:unpack().
----@param v lovex.math.Vec4
----@return number x
----@return number y
----@return number z
----@return number w
+---Returns the components of v as x, y, z and w. Static form of unpack().
+---@param v lovex.math.Vec4 Vector to inspect.
+---@return number x component.
+---@return number y component.
+---@return number z component.
+---@return number w component.
 function lovex.math.Vec4.unpack(v) end
 
----Clamps v's length. Static form of Vec4:clampLength().
----@param v lovex.math.Vec4
----@param maxLength number
----@return lovex.math.Vec4 vector
+---Returns v with length clamped to maxLength; negative maxLength raises an error. Static form of clampLength().
+---@param v lovex.math.Vec4 Vector to inspect.
+---@param maxLength number Maximum length (>= 0).
+---@return lovex.math.Vec4 Clamped vector.
 function lovex.math.Vec4.clampLength(v, maxLength) end
 
----Projects v onto another vector. Static form of Vec4:project().
----@param v lovex.math.Vec4
----@param onto lovex.math.Vec4
----@return lovex.math.Vec4 vector
+---Projects v onto onto. Static form of project().
+---@param v lovex.math.Vec4 Vector to inspect.
+---@param onto lovex.math.Vec4 Vector to project onto.
+---@return lovex.math.Vec4 Projected vector.
 function lovex.math.Vec4.project(v, onto) end
 
----Reflects v across a normal vector. Static form of Vec4:reflect().
----@param v lovex.math.Vec4
----@param normal lovex.math.Vec4
----@return lovex.math.Vec4 vector
+---Reflects v across normal. Static form of reflect().
+---@param v lovex.math.Vec4 Vector to inspect.
+---@param normal lovex.math.Vec4 Reflection normal.
+---@return lovex.math.Vec4 Reflected vector.
 function lovex.math.Vec4.reflect(v, normal) end
 
----Replaces v's components. Static form of Vec4:set().
----@param v lovex.math.Vec4
----@param x number
----@param y number
----@param z number
----@param w number
----@return lovex.math.Vec4 self
+---Replaces x, y, z and w of v in place and returns it. Static form of set().
+---@param v lovex.math.Vec4 Vector to inspect.
+---@param x number New x component.
+---@param y number New y component.
+---@param z number New z component.
+---@param w number New w component.
+---@return lovex.math.Vec4 v, for chaining.
 function lovex.math.Vec4.set(v, x, y, z, w) end
 
----Adds other to v in place. Static form of Vec4:add().
----@param v lovex.math.Vec4
----@param other lovex.math.Vec4
----@return lovex.math.Vec4 self
+---Adds other to v in place and returns v. Static form of add().
+---@param v lovex.math.Vec4 Vector to inspect.
+---@param other lovex.math.Vec4 Vector to add.
+---@return lovex.math.Vec4 v, for chaining.
 function lovex.math.Vec4.add(v, other) end
 
----Subtracts other from v in place. Static form of Vec4:sub().
----@param v lovex.math.Vec4
----@param other lovex.math.Vec4
----@return lovex.math.Vec4 self
+---Subtracts other from v in place and returns v. Static form of sub().
+---@param v lovex.math.Vec4 Vector to inspect.
+---@param other lovex.math.Vec4 Vector to subtract.
+---@return lovex.math.Vec4 v, for chaining.
 function lovex.math.Vec4.sub(v, other) end
 
----Scales v in place. Static form of Vec4:scale().
----@param v lovex.math.Vec4
----@param scale number
----@return lovex.math.Vec4 self
+---Scales v in place and returns it. Static form of scale().
+---@param v lovex.math.Vec4 Vector to inspect.
+---@param scale number Scalar factor.
+---@return lovex.math.Vec4 v, for chaining.
 function lovex.math.Vec4.scale(v, scale) end
 
----Adds other * scale to v in place. Static form of Vec4:addScaled().
----@param v lovex.math.Vec4
----@param other lovex.math.Vec4
----@param scale number
----@return lovex.math.Vec4 self
+---Adds other * scale to v in place and returns v. Static form of addScaled().
+---@param v lovex.math.Vec4 Vector to inspect.
+---@param other lovex.math.Vec4 Vector to add.
+---@param scale number Scale applied to other.
+---@return lovex.math.Vec4 v, for chaining.
 function lovex.math.Vec4.addScaled(v, other, scale) end
 
----Normalizes v in place. Static form of Vec4:normalize().
----@param v lovex.math.Vec4
----@return lovex.math.Vec4 self
+---Normalizes v in place and returns it. Static form of normalize().
+---@param v lovex.math.Vec4 Vector to inspect.
+---@return lovex.math.Vec4 v, for chaining.
 function lovex.math.Vec4.normalize(v) end
 
----Returns the concrete type name. Static form of Vec4:type().
----@param v lovex.math.Vec4
----@return string
+---Returns the concrete type name of v. Static form of type().
+---@param v lovex.math.Vec4 Vector to inspect.
+---@return string Type name.
 function lovex.math.Vec4.type(v) end
 
 ---Axis-aligned boxes, box math and a swept AABB collision world. Broadphase tuning is per-world in newWorld settings.
 ---@class lovex.aabb
 lovex.aabb = {}
 
----An axis-aligned rectangle with non-negative width and height.
+---An axis-aligned rectangle with non-negative width and height. `x`/`y`/`w`/`h` are writable fields; assigning a negative `w` or `h` clamps it to 0. Box operations treat edges as inclusive (touching counts as intersecting).
 ---@class lovex.aabb.AABB
----@field x number
----@field y number
----@field w number
----@field h number
+---@field x number Left coordinate.
+---@field y number Top coordinate.
+---@field w number Width (non-negative).
+---@field h number Height (non-negative).
 local LovexAabb = {}
 
----@param x number
----@param y number
----@param w number
----@param h number
----@return lovex.aabb.AABB self
+---Replaces all four box components and returns this box. Negative width/height are clamped to 0.
+---@param x number Left coordinate.
+---@param y number Top coordinate.
+---@param w number Width; negative values clamp to 0.
+---@param h number Height; negative values clamp to 0.
+---@return lovex.aabb.AABB self This box, for chaining.
 function LovexAabb:set(x, y, w, h) end
 
----@param center lovex.math.Vec2
----@return lovex.aabb.AABB self
+---Moves the box centre to `center` while keeping its current size.
+---@param center lovex.math.Vec2 New box centre.
+---@return lovex.aabb.AABB self This box, for chaining.
 function LovexAabb:setCenter(center) end
 
----@param size lovex.math.Vec2
----@return lovex.aabb.AABB self
+---Replaces the box width and height while keeping its top-left position. Negative components clamp to 0.
+---@param size lovex.math.Vec2 New (width, height).
+---@return lovex.aabb.AABB self This box, for chaining.
 function LovexAabb:setSize(size) end
 
----@param delta lovex.math.Vec2
----@return lovex.aabb.AABB self
+---Translates the box by delta.
+---@param delta lovex.math.Vec2 Translation (dx, dy).
+---@return lovex.aabb.AABB self This box, for chaining.
 function LovexAabb:move(delta) end
 
----@return lovex.math.Vec2 center
+---Returns the box centre as a new Vec2.
+---@return lovex.math.Vec2 center Centre point (x + w/2, y + h/2).
 function LovexAabb:getCenter() end
 
----@return lovex.math.Vec2 size
+---Returns the box size as a new Vec2.
+---@return lovex.math.Vec2 size Size (w, h).
 function LovexAabb:getSize() end
 
----@param point lovex.math.Vec2
----@return lovex.aabb.AABB self
+---Grows this box to include a point.
+---@param point lovex.math.Vec2 Point to include.
+---@return lovex.aabb.AABB self This box, for chaining.
 function LovexAabb:includePoint(point) end
 
----@param other lovex.aabb.AABB
----@return lovex.aabb.AABB self
+---Grows this box to include another box (their union).
+---@param other lovex.aabb.AABB Box to include.
+---@return lovex.aabb.AABB self This box, for chaining.
 function LovexAabb:merge(other) end
 
----@return lovex.aabb.AABB copy
+---Returns an independent copy of this box.
+---@return lovex.aabb.AABB copy New box with the same components.
 function LovexAabb:copy() end
 
----@return string
+---Returns the concrete type name, "AABB".
+---@return string type Type name.
 function LovexAabb:type() end
 
+---Constructor table for lovex.aabb.AABB. Calling it creates a box from (x, y, w, h) with optional numeric arguments defaulting to 0, or from two Vec2 values (position, size). Negative width/height clamp to 0.
 ---@class lovex.aabb.AABBConstructor
 ---@operator call(...): lovex.aabb.AABB
+---@overload fun(x?: number, y?: number, w?: number, h?: number): lovex.aabb.AABB
+---@overload fun(position: lovex.math.Vec2, size: lovex.math.Vec2): lovex.aabb.AABB
 lovex.aabb.AABB = {}
 
----Replaces box components. Static form of AABB:set().
----@param box lovex.aabb.AABB
----@param x number
----@param y number
----@param w number
----@param h number
----@return lovex.aabb.AABB self
+---Replaces box components. Static form of AABB:set(). Negative width/height clamp to 0.
+---@param box lovex.aabb.AABB Box to mutate.
+---@param x number Left coordinate.
+---@param y number Top coordinate.
+---@param w number Width; negative values clamp to 0.
+---@param h number Height; negative values clamp to 0.
+---@return lovex.aabb.AABB self box, for chaining.
 function lovex.aabb.AABB.set(box, x, y, w, h) end
 
----Moves the box centre. Static form of AABB:setCenter().
----@param box lovex.aabb.AABB
----@param center lovex.math.Vec2
----@return lovex.aabb.AABB self
+---Moves the box centre while preserving size. Static form of AABB:setCenter().
+---@param box lovex.aabb.AABB Box to mutate.
+---@param center lovex.math.Vec2 New box centre.
+---@return lovex.aabb.AABB self box, for chaining.
 function lovex.aabb.AABB.setCenter(box, center) end
 
----Replaces box size. Static form of AABB:setSize().
----@param box lovex.aabb.AABB
----@param size lovex.math.Vec2
----@return lovex.aabb.AABB self
+---Replaces box size while preserving its top-left position. Static form of AABB:setSize().
+---@param box lovex.aabb.AABB Box to mutate.
+---@param size lovex.math.Vec2 New (width, height); negative components clamp to 0.
+---@return lovex.aabb.AABB self box, for chaining.
 function lovex.aabb.AABB.setSize(box, size) end
 
----Translates the box. Static form of AABB:move().
----@param box lovex.aabb.AABB
----@param delta lovex.math.Vec2
----@return lovex.aabb.AABB self
+---Translates the box by delta. Static form of AABB:move().
+---@param box lovex.aabb.AABB Box to mutate.
+---@param delta lovex.math.Vec2 Translation (dx, dy).
+---@return lovex.aabb.AABB self box, for chaining.
 function lovex.aabb.AABB.move(box, delta) end
 
 ---Returns the box centre. Static form of AABB:getCenter().
----@param box lovex.aabb.AABB
----@return lovex.math.Vec2 center
+---@param box lovex.aabb.AABB Box to inspect.
+---@return lovex.math.Vec2 center Centre point.
 function lovex.aabb.AABB.getCenter(box) end
 
 ---Returns the box size. Static form of AABB:getSize().
----@param box lovex.aabb.AABB
----@return lovex.math.Vec2 size
+---@param box lovex.aabb.AABB Box to inspect.
+---@return lovex.math.Vec2 size Size (w, h).
 function lovex.aabb.AABB.getSize(box) end
 
 ---Grows the box to include a point. Static form of AABB:includePoint().
----@param box lovex.aabb.AABB
----@param point lovex.math.Vec2
----@return lovex.aabb.AABB self
+---@param box lovex.aabb.AABB Box to mutate.
+---@param point lovex.math.Vec2 Point to include.
+---@return lovex.aabb.AABB self box, for chaining.
 function lovex.aabb.AABB.includePoint(box, point) end
 
 ---Grows the box to include another box. Static form of AABB:merge().
----@param box lovex.aabb.AABB
----@param other lovex.aabb.AABB
----@return lovex.aabb.AABB self
+---@param box lovex.aabb.AABB Box to mutate.
+---@param other lovex.aabb.AABB Box to include.
+---@return lovex.aabb.AABB self box, for chaining.
 function lovex.aabb.AABB.merge(box, other) end
 
 ---Returns an independent copy. Static form of AABB:copy().
----@param box lovex.aabb.AABB
----@return lovex.aabb.AABB copy
+---@param box lovex.aabb.AABB Box to copy.
+---@return lovex.aabb.AABB copy New box.
 function lovex.aabb.AABB.copy(box) end
 
 ---Returns the concrete type name. Static form of AABB:type().
----@param box lovex.aabb.AABB
----@return string
+---@param box lovex.aabb.AABB Box to inspect.
+---@return string type Type name.
 function lovex.aabb.AABB.type(box) end
 
----@param pointA lovex.math.Vec2
----@param pointB lovex.math.Vec2
----@return lovex.aabb.AABB box
+---Creates the smallest box containing both points (order-independent).
+---@param pointA lovex.math.Vec2 First point.
+---@param pointB lovex.math.Vec2 Second point.
+---@return lovex.aabb.AABB box New bounding box.
 function lovex.aabb.fromPoints(pointA, pointB) end
 
----@param center lovex.math.Vec2
----@param size lovex.math.Vec2
----@return lovex.aabb.AABB box
+---Creates a box from centre and size. Negative size components clamp to 0.
+---@param center lovex.math.Vec2 Box centre.
+---@param size lovex.math.Vec2 Box dimensions.
+---@return lovex.aabb.AABB box New box.
 function lovex.aabb.fromCenter(center, size) end
 
----Returns true when box and other intersect; touching edges count. Optional expand grows box on all four sides first.
----@param box lovex.aabb.AABB
----@param other lovex.aabb.AABB
----@param expand? number Finite expansion amount applied to box.
----@return boolean
+---Returns true when box and other intersect; touching edges count. Optional expand grows box on all four sides before testing; expand must be a finite number or an error is raised.
+---@param box lovex.aabb.AABB First box.
+---@param other lovex.aabb.AABB Second box.
+---@param expand? number Finite expansion applied to all sides of box. Default 0.
+---@return boolean intersects True when the closed boxes intersect.
 function lovex.aabb.intersects(box, other, expand) end
 
----Builds a layer bitmask from layer indices (1 << index ORed together).
+---Builds a layer bitmask from layer indices (1 << index ORed together). Each argument must be an integer in 0..31 or an error is raised.
 ---@param ... integer Layer indices in 0..31.
----@return integer
+---@return integer mask Combined layer bitmask.
 function lovex.aabb.layer(...) end
 
----Returns whether a layer bitmask contains the given layer index.
----@param mask integer
+---Returns whether a layer bitmask contains the given layer index. Both arguments must be integers and index must be in 0..31 or an error is raised.
+---@param mask integer Layer bitmask.
 ---@param index integer Layer index in 0..31.
----@return boolean
+---@return boolean present True when bit `index` is set in mask.
 function lovex.aabb.hasLayer(mask, index) end
 
----@param box lovex.aabb.AABB
----@param point lovex.math.Vec2
----@return boolean
+---Returns true when point lies inside or on the boundary of box.
+---@param box lovex.aabb.AABB Box to test.
+---@param point lovex.math.Vec2 Point to test.
+---@return boolean contained True when the point is inside/on box.
 function lovex.aabb.containsPoint(box, point) end
 
----@param box lovex.aabb.AABB
----@param other lovex.aabb.AABB
----@return boolean
+---Returns true when other lies fully inside box (touching boundaries allowed).
+---@param box lovex.aabb.AABB Outer box.
+---@param other lovex.aabb.AABB Box to test.
+---@return boolean contained True when other is inside box.
 function lovex.aabb.containsBox(box, other) end
 
----@param box lovex.aabb.AABB
----@param other lovex.aabb.AABB
----@return lovex.aabb.AABB|nil overlap
+---Returns the positive-area overlap of two boxes, or nil when they do not overlap (touching edges alone produce nil).
+---@param box lovex.aabb.AABB First box.
+---@param other lovex.aabb.AABB Second box.
+---@return lovex.aabb.AABB|nil overlap Intersection box, or nil when overlap area is zero.
 function lovex.aabb.intersection(box, other) end
 
----@param box lovex.aabb.AABB
----@param other lovex.aabb.AABB
----@return lovex.aabb.AABB merged
+---Returns the bounding box that contains both boxes.
+---@param box lovex.aabb.AABB First box.
+---@param other lovex.aabb.AABB Second box.
+---@return lovex.aabb.AABB merged Union bounding box.
 function lovex.aabb.union(box, other) end
 
----@param box lovex.aabb.AABB
----@param point lovex.math.Vec2
----@return lovex.math.Vec2 point
+---Returns the point inside or on box closest to point.
+---@param box lovex.aabb.AABB Box to clamp against.
+---@param point lovex.math.Vec2 Query point.
+---@return lovex.math.Vec2 point Clamped point.
 function lovex.aabb.closestPoint(box, point) end
 
----@param box lovex.aabb.AABB
----@param point lovex.math.Vec2
----@return number distanceSquared
+---Returns the squared distance from point to the closest point on box.
+---@param box lovex.aabb.AABB Box to measure against.
+---@param point lovex.math.Vec2 Query point.
+---@return number distanceSquared Squared distance (0 when inside/on box).
 function lovex.aabb.distanceSquared(box, point) end
 
 ---Earliest closed intersection of moving and stationary over displacement velocity (time fraction in 0..1). Returns nil when they never intersect. normal is present only for a unique face hit; it is nil for corner contacts and started overlaps. overlapX/overlapY are the interval intersection lengths at the hit time.
----@param moving lovex.aabb.AABB
----@param stationary lovex.aabb.AABB
----@param velocity lovex.math.Vec2
----@return number|nil time
----@return lovex.math.Vec2|nil normal
----@return number|nil overlapX
----@return number|nil overlapY
----@return boolean|nil startedOverlapping
+---@param moving lovex.aabb.AABB Moving box.
+---@param stationary lovex.aabb.AABB Stationary box.
+---@param velocity lovex.math.Vec2 Displacement over the full sweep (t = 0..1).
+---@return number|nil time Hit time fraction in 0..1, or nil when no hit.
+---@return lovex.math.Vec2|nil normal Outward face normal for unique face hits; nil for corner contacts/started overlaps.
+---@return number|nil overlapX X intersection length at the hit time.
+---@return number|nil overlapY Y intersection length at the hit time.
+---@return boolean|nil startedOverlapping True when the boxes already overlapped with positive area at t = 0.
 function lovex.aabb.sweep(moving, stationary, velocity) end
 
----@param box lovex.aabb.AABB
----@param origin lovex.math.Vec2
----@param direction lovex.math.Vec2
----@param maxTime? number
----@return number|nil time
----@return lovex.math.Vec2|nil normal
+---Casts a ray from origin along direction against box. `maxTime` bounds the ray in units of `direction` (the ray ends at origin + direction * maxTime). Returns nil when there is no hit. A ray starting strictly inside returns time 0 with a zero normal. The returned normal points back toward the ray origin.
+---@param box lovex.aabb.AABB Box to test.
+---@param origin lovex.math.Vec2 Ray origin.
+---@param direction lovex.math.Vec2 Ray direction/displacement per unit time.
+---@param maxTime? number Maximum ray parameter; default 1.
+---@return number|nil time Hit time parameter, or nil when no hit.
+---@return lovex.math.Vec2|nil normal Hit normal; (0, 0) when starting strictly inside.
 function lovex.aabb.raycast(box, origin, direction, maxTime) end
 
 ---One swept body contact returned by lovex.aabb.Body:query. All hits are sorted by (time, internal creation serial). Query does not select a hit, resolve it, or move the body.
@@ -18663,300 +18769,331 @@ function lovex.aabb.raycast(box, origin, direction, maxTime) end
 ---@field startedOverlapping boolean True if any clustered hit started overlapping.
 ---@field hits lovex.aabb.SweepHit[] Clustered hits in original array order.
 
----Merges the earliest cluster of SweepHit entries into one summary. timeDelta is an optional non-negative finite grouping window in displacement-fraction units (default 1e-9); hits with time <= minTime + timeDelta are clustered. Returns nil for an empty array. overlapX/overlapY are sums of the clustered hits' original overlap lengths. All supplied entries must have finite numeric time, overlapX and overlapY, a Vec2 position, and optional Vec2 normal / boolean startedOverlapping fields.
+---Merges the earliest cluster of SweepHit entries into one summary. timeDelta is an optional non-negative finite grouping window in displacement-fraction units (default 1e-9); hits with time <= minTime + timeDelta are clustered. Returns nil for an empty array. overlapX/overlapY are sums of the clustered hits' original overlap lengths. All supplied entries must have finite numeric time, overlapX and overlapY, a Vec2 position, and optional Vec2 normal / boolean startedOverlapping fields; malformed entries raise errors.
 ---@param hits lovex.aabb.SweepHit[] Hit array, normally from Body:query.
----@param timeDelta? number Grouping window in 0..1 displacement-fraction units. Default 1e-9.
----@return lovex.aabb.MergedSweepHit|nil merged
+---@param timeDelta? number Grouping window in 0..1 displacement-fraction units (>= 0, finite). Default 1e-9.
+---@return lovex.aabb.MergedSweepHit|nil merged Merged summary, or nil when hits is empty.
 function lovex.aabb.mergeEarliest(hits, timeDelta) end
 
----A world of AABB bodies with a selectable grid or BVH broadphase.
+---A world of AABB bodies with a selectable grid or BVH broadphase. Bodies are kept alive by Lua handles; removing/destroying a body detaches it from the world.
 ---@class lovex.aabb.World
 local LovexAabbWorld = {}
 
----Creates a body and returns its Lua handle. Keep the handle referenced; collecting it detaches and removes the body from the world.
----@param box lovex.aabb.AABB
----@param settings? lovex.aabb.BodySettings
----@return lovex.aabb.Body body
+---Creates a body and returns its Lua handle. Keep the handle referenced; collecting it detaches and removes the body from the world. The box is copied. `settings` may contain layer/mask/enabled; missing fields use defaults (layer 1, mask 0xFFFFFFFF, enabled true). Raises if the box is invalid.
+---@param box lovex.aabb.AABB Initial box.
+---@param settings? lovex.aabb.BodySettings Optional body settings.
+---@return lovex.aabb.Body body New body handle.
 function LovexAabbWorld:newBody(box, settings) end
 
----@param body lovex.aabb.Body
+---Removes and destroys a body owned by this world. Raises if the body is destroyed or belongs to another world.
+---@param body lovex.aabb.Body Body to destroy.
 function LovexAabbWorld:remove(body) end
 
+---Destroys and removes every body in this world.
 function LovexAabbWorld:clear() end
 
----@return integer
+---Returns the number of live bodies in this world.
+---@return integer count Body count.
 function LovexAabbWorld:getBodyCount() end
 
----@param box lovex.aabb.AABB
----@param mask? integer
----@return lovex.aabb.Body[]
+---Returns all enabled bodies whose layer intersects `mask` and whose closed box intersects `box`. Mask defaults to 0xFFFFFFFF. Order is unspecified by the broadphase.
+---@param box lovex.aabb.AABB Query box.
+---@param mask? integer Layer mask to test; default 0xFFFFFFFF.
+---@return lovex.aabb.Body[] bodies Matching bodies.
 function LovexAabbWorld:query(box, mask) end
 
----@param origin lovex.math.Vec2
----@param direction lovex.math.Vec2
----@param limit? number
----@param mask? integer
----@return lovex.aabb.Body|nil body
----@return lovex.math.Vec2|nil normal
----@return number|nil time
+---Casts a ray against enabled bodies whose layer intersects `mask`. Returns the earliest hit body (ties broken by creation order), its outward hit normal, and the hit time parameter; returns nil when nothing is hit. `limit` defaults to 1 and is in units of `direction`; disabled bodies are filtered out.
+---@param origin lovex.math.Vec2 Ray origin.
+---@param direction lovex.math.Vec2 Ray direction/displacement per unit time.
+---@param limit? number Maximum ray parameter; default 1.
+---@param mask? integer Layer mask to test; default 0xFFFFFFFF.
+---@return lovex.aabb.Body|nil body Hit body, or nil when no hit.
+---@return lovex.math.Vec2|nil normal Hit normal.
+---@return number|nil time Hit time parameter.
 function LovexAabbWorld:raycast(origin, direction, limit, mask) end
 
----Draws broadphase bounds and body boxes with love.graphics rectangles.
----Grid worlds draw occupied cells; BVH worlds draw internal node bounds.
+---Draws broadphase bounds and body boxes with love.graphics rectangles while preserving graphics state. Grid worlds draw occupied cells; BVH worlds draw internal node bounds. Requires a created love.graphics module. Accepts an optional transform and/or colors table in either order (transform, colors) or (colors). Colors missing fields use defaults.
 ---@overload fun(self: lovex.aabb.World, colors: lovex.aabb.DebugDrawColors)
 ---@param transform? love.math.Transform Optional transform applied to every rectangle.
 ---@param colors? lovex.aabb.DebugDrawColors Optional colors; defaults are used for missing keys.
 function LovexAabbWorld:debugDraw(transform, colors) end
 
+---Color table for World:debugDraw. Each entry is an RGBA array {r, g, b, a?} in 0..1; omitted alpha defaults to 1. `box` is accepted as an alias for `enabled`.
 ---@class lovex.aabb.DebugDrawColors
----@field grid? number[]
----@field enabled? number[]
+---@field grid? number[] Grid cell / BVH node bounds color. Default {0.25, 0.75, 1.0, 0.25}.
+---@field enabled? number[] Enabled small-body color. Default {0.2, 1.0, 0.4, 0.9}.
 ---@field box? number[] Alias for enabled.
----@field disabled? number[]
----@field large? number[]
----@field largeDisabled? number[]
+---@field disabled? number[] Disabled small-body color. Default {0.6, 0.6, 0.6, 0.5}.
+---@field large? number[] Enabled large-body color. Default {1.0, 0.6, 0.1, 0.9}.
+---@field largeDisabled? number[] Disabled large-body color. Default {0.6, 0.4, 0.2, 0.5}.
 
+---Per-world settings; there are no module-level grid fields. Integer values must be positive integers or an error is raised.
 ---@class lovex.aabb.WorldSettings
----Per-world settings; there are no module-level grid fields.
----@field mode? "grid"|"bvh" Broadphase backend. Default "grid".
----@field cellSize? integer Grid cell edge; ignored by BVH worlds.
----@field largeBodyMinCells? integer Grid threshold; ignored by BVH worlds.
----@field longPathMinCells? integer Grid path threshold; ignored by BVH worlds.
+---@field mode? "grid"|"bvh" Broadphase backend. Default "grid". Unknown mode strings raise an error.
+---@field cellSize? integer Grid cell edge in pixels (>= 1); ignored by BVH worlds. Default 64.
+---@field largeBodyMinCells? integer Grid cell count threshold for large bodies (>= 1); ignored by BVH worlds. Default 64.
+---@field longPathMinCells? integer Grid cell count threshold for long-path queries (>= 1); ignored by BVH worlds. Default 256.
 
----Creates a collision world.
----`newWorld("bvh")` is shorthand for `newWorld({ mode = "bvh" })`.
+---Creates a collision world. `newWorld("bvh")` is shorthand for `newWorld({ mode = "bvh" })`. A settings string other than "grid"/"bvh" or a non-table/non-string argument raises an error.
 ---@overload fun(mode: "grid"|"bvh"): lovex.aabb.World
----@param settings? lovex.aabb.WorldSettings
----@return lovex.aabb.World world
+---@param settings? lovex.aabb.WorldSettings Optional world settings; omitted fields use defaults.
+---@return lovex.aabb.World world New world.
 function lovex.aabb.newWorld(settings) end
 
+---Options for World:newBody. Unknown keys are ignored; values are read as integers/booleans.
 ---@class lovex.aabb.BodySettings
 ---@field layer? integer Layer bits. Default 1.
 ---@field mask? integer Collision mask bits. Default 0xFFFFFFFF.
----@field enabled? boolean Default true.
+---@field enabled? boolean Whether the body participates in queries/sweeps. Default true.
 
----A body in an AABB world. The box is stored inline.
+---A body in an AABB world. The box is stored inline. `layer`, `mask`, and `userdata` are writable fields; assigning to layer/mask updates the broadphase, and `userdata` is kept alive by the body. Destroyed bodies reject most method calls with an error.
 ---@class lovex.aabb.Body
----@field layer integer
----@field mask integer
----@field userdata any Value attached to the body and kept alive by it.
+---@field layer integer Layer bits.
+---@field mask integer Collision mask bits.
+---@field userdata any Value attached to the body and kept alive by it (may be nil).
 local LovexAabbBody = {}
 
----@return boolean
+---Returns whether this body is enabled.
+---@return boolean enabled True when enabled.
 function LovexAabbBody:isEnabled() end
 
----@param enabled boolean
+---Enables or disables this body in the world. Disabled bodies are skipped by queries, sweeps, and raycasts. Raises if the body is destroyed.
+---@param enabled boolean True to enable.
 function LovexAabbBody:setEnabled(enabled) end
 
----@return lovex.aabb.AABB box
+---Returns an independent copy of the body's current box.
+---@return lovex.aabb.AABB box Copy of the body box.
 function LovexAabbBody:getBox() end
 
----@return lovex.math.Vec2 position
+---Returns the body's top-left position.
+---@return lovex.math.Vec2 position Position (x, y).
 function LovexAabbBody:getPosition() end
 
----@return lovex.math.Vec2 center
+---Returns the body's centre.
+---@return lovex.math.Vec2 center Centre point.
 function LovexAabbBody:getCenter() end
 
----@return lovex.math.Vec2 size
+---Returns the body's size.
+---@return lovex.math.Vec2 size Size (w, h).
 function LovexAabbBody:getSize() end
 
----@param position lovex.math.Vec2|number
----@param y? number
+---Moves the body's top-left position. Accepts Vec2 or (x, y); non-finite values raise an error. Re-indexes the body in its world.
+---@param position lovex.math.Vec2|number New x position, or a Vec2 position.
+---@param y? number New y position when position is a number.
 function LovexAabbBody:setPosition(position, y) end
 
----@param center lovex.math.Vec2|number
----@param y? number
+---Moves the body's centre while preserving size. Accepts Vec2 or (x, y); non-finite values raise an error.
+---@param center lovex.math.Vec2|number New centre, or new centre x.
+---@param y? number New centre y when center is a number.
 function LovexAabbBody:setCenter(center, y) end
 
----@param box lovex.aabb.AABB
+---Replaces the body's box. Validates finite/non-negative box values and re-indexes it in its world.
+---@param box lovex.aabb.AABB New box (copied).
 function LovexAabbBody:setBox(box) end
 
----Sweeps this body without moving it and returns every contact whose closed boxes intersect during the displacement, sorted by (time, internal creation serial). Initial touches and overlaps are reported at time 0. Uses the body's box and tests the moving mask against other bodies' layers; the optional mask overrides only the moving side's mask. Does not move the body or resolve contacts.
----@param displacement lovex.math.Vec2
+---Sweeps this body without moving it and returns every contact whose closed boxes intersect during the displacement, sorted by (time, internal creation serial). Initial touches and overlaps are reported at time 0. Uses the body's box and tests the moving mask against other bodies' layers; the optional mask overrides only the moving side's mask. Disabled/destroyed/self bodies are skipped. Does not move the body or resolve contacts. Raises when the body is destroyed; returns an empty array if it is not attached or disabled.
+---@param displacement lovex.math.Vec2 Displacement over the full sweep (t = 0..1).
 ---@param mask? integer Override the moving body's mask for this query.
----@return lovex.aabb.SweepHit[]
+---@return lovex.aabb.SweepHit[] hits All contacts sorted by time then creation serial.
 function LovexAabbBody:query(displacement, mask) end
 
+---Destroys this body, detaches it from its world, and clears its world reference. Idempotent.
 function LovexAabbBody:destroy() end
 
----@return boolean
+---Returns whether the body has been destroyed.
+---@return boolean destroyed True after destroy() or world removal.
 function LovexAabbBody:isDestroyed() end
 
 
----Value shape produced by an action when read with lovex.input.value.
----`"button"`: number in 0..1 with press/release thresholds. `"axis"`: signed number with scalar deadzone. `"vector2"`: lovex.math.Vec2 with radial deadzone and diagonal normalization.
+---Value shape produced by an action when read with lovex.input.value. `"button"` returns its current strength in 0..1 (0 when up), even below the press threshold. `"axis"` returns a signed value in -1..1 with the scalar deadzone applied and rescaled. `"vector2"` returns a fresh lovex.math.Vec2 in -1..1 with radial deadzone applied and magnitude diagonal-normalized.
 ---@alias lovex.input.ActionType "button"|"axis"|"vector2"
 
----Key bindings for a vector2 action: a table with optional up, down, left and right binding strings.
+---Binding strings: `scan:<name>`, `key:<name>`, `mouse:<button>`, `pad:<button or axis>`, `stick:left`/`stick:right` (vector2 only), `stick:left:<up|down|left|right>` (button only), and `dpad` (vector2 only). Names are case-insensitive; mouse buttons accept left/right/middle/x1/x2/back/forward or 1..32; gamepad controls use SDL names plus common aliases (a/b/x/y, lb/rb, dpadup.., leftx/lefty/rightx/righty/lefttrigger/righttrigger).
+---Key bindings for a vector2 action: a table with a `keys` table mapping optional up, down, left and right directions to button binding strings. Table bindings must have `keys`; unknown or malformed keys raise errors.
 ---@class lovex.input.KeyVector
 ---@field keys { up?: string, down?: string, left?: string, right?: string } Mapping of directions to binding strings.
 
----Options for counting repeated taps on an action.
+---Options for counting repeated taps on an action. Unknown keys are ignored; invalid values raise errors.
 ---@class lovex.input.MultiTapOptions
----@field count? integer Positive number of taps required to perform. Default 2.
----@field window? number Positive seconds within which taps must accumulate. Default 0.3.
+---@field count? integer Positive integer taps required to perform (>= 1). Default 2.
+---@field window? number Positive seconds within which taps must accumulate (> 0). Default 0.3.
 
----Options for menu-style repeat while an action remains down.
+---Options for menu-style repeat while an action remains down. Unknown keys are ignored; invalid values raise errors.
 ---@class lovex.input.RepeatOptions
----@field delay? number Non-negative seconds before the first repeat. Default 0.35.
----@field rate? number Positive seconds between repeats after the delay. Default 0.05.
+---@field delay? number Non-negative seconds before the first repeat (>= 0). Default 0.35.
+---@field rate? number Positive seconds between repeats after the delay (> 0). Default 0.05.
 
----Options applied when an action is bound. Unknown keys and out-of-range values raise errors.
+---Options applied when an action is bound. Unknown option keys and most invalid values raise errors; negative `buffer` is clamped to 0 rather than rejected. Nested multiTap/repeat unknown keys are ignored.
 ---@class lovex.input.ActionOptions
----@field buffer? number Seconds a press remains claimable by claim/buffered/status; 0 disables buffering. Default 0.
----@field threshold? number Analog press point in 0..1. Default 0.5.
----@field releaseThreshold? number Analog release point in 0..1, not greater than threshold. Default 0.4, or threshold * 0.8 when only threshold is supplied.
+---@field buffer? number Seconds a press remains claimable by `claim`/`buffered`/`status`; 0 disables buffering. Negative values are clamped to 0. Default 0.
+---@field threshold? number Analog press point in 0..1 inclusive. Default 0.5.
+---@field releaseThreshold? number Analog release point in 0..1 inclusive, not greater than `threshold`. Default 0.4, or `threshold * 0.8` when only `threshold` is supplied.
 ---@field deadzone? number Deadzone in [0, 1); radial for vector2 actions, scalar for axis actions. Default 0.25 for vector2, 0 otherwise.
----@field hold? number Non-negative seconds required before status.phase becomes "performed". Default 0 (disabled).
----@field tap? number Non-negative maximum seconds for a press and release to perform a tap. Default 0 (disabled).
+---@field hold? number Non-negative seconds required before status.phase becomes `"performed"` (>= 0). Default 0 (disabled).
+---@field tap? number Non-negative maximum seconds for a press and release to perform a tap (>= 0). Default 0 (disabled).
 ---@field multiTap? lovex.input.MultiTapOptions Enables multi-tap counting when present.
 ---@field ["repeat"]? lovex.input.RepeatOptions Enables repeat counting when present; the key is written ["repeat"] because repeat is a Lua keyword.
----@field mods? string|string[] Required modifier names, for example "ctrl" or { "ctrl", "shift" }.
+---@field mods? string|string[] Required modifier names, for example "ctrl" or { "ctrl", "shift" }. Allowed names: shift, ctrl, control, alt, gui, super, meta, lshift, rshift, lctrl, rctrl, lalt, ralt, lgui, rgui.
 ---@field chord? string Name of another action in the same context that must be down for this action to engage.
 
 ---Snapshot of an action's runtime state returned by lovex.input.status.
 ---@class lovex.input.Status
----@field phase? "started"|"ongoing"|"performed"|"canceled" Current interaction phase for hold, tap or multiTap actions; nil when no interaction is active.
----@field progress number Interaction progress in 0..1 (time/progress for hold or tap, completed taps / required taps for multiTap).
+---@field phase? "started"|"ongoing"|"performed"|"canceled" Current interaction phase for hold, tap or multiTap actions; nil when no interaction is active. Always present as a field (nil for none).
+---@field progress number Interaction progress in 0..1 (elapsed/config for hold, elapsed/tap while down or completed for tap, completed taps / required taps for multiTap).
 ---@field heldFor number Seconds since the action most recently went down, or 0 while it is up.
----@field ["repeat"] integer Repeat ticks produced in the latest update for actions with ["repeat"] configured.
+---@field ["repeat"] integer Repeat ticks produced in the latest update for actions with ["repeat"] configured; 0 otherwise.
 ---@field source? string Binding source label that produced the current value, or nil when the action is up/unknown.
 ---@field buffered boolean True when at least one recorded press is still inside the buffer window; same condition as lovex.input.buffered(name).
----@field bufferLeft number Seconds remaining for the oldest valid buffered press, or 0 when none is buffered.
+---@field bufferLeft number Seconds remaining for the oldest unexpired buffered press (the next one claim would consume), or 0 when none is buffered.
 
 ---Primary pointer snapshot returned by lovex.input.pointer.
 ---@class lovex.input.Pointer
 ---@field x number World-space x after the pointer transform.
 ---@field y number World-space y after the pointer transform.
----@field dx number World-space x delta for this tick.
----@field dy number World-space y delta for this tick.
----@field down boolean True while the primary mouse button or touch is down.
----@field pressed boolean True on the tick the primary button or touch went down.
----@field released boolean True on the tick the primary button or touch went up.
----@field source "mouse"|"touch" Device that owns the primary pointer.
+---@field dx number World-space x delta for this tick (0 when the device source changes or mouse input is suppressed).
+---@field dy number World-space y delta for this tick (0 when the device source changes or mouse input is suppressed).
+---@field down boolean True while any touch or the primary mouse button (left) is down.
+---@field pressed boolean True on the tick the primary pointer went up from 0 to down.
+---@field released boolean True on the tick the primary pointer went from down to 0.
+---@field source "mouse"|"touch" Device that owns the primary pointer; any active touch takes precedence over the mouse.
 
----Named action context. The implicit default context satisfies the module-level bind/push/query functions; menu or gameplay contexts can be layered over it.
+---Synthetic event table accepted by lovex.input.inject. `type` is required and selects the relevant fields; omitted numeric fields default to 0 and the default button/axis/scan validation still applies.
+---@class lovex.input.InjectEvent
+---@field type "keydown"|"keyup"|"mousedown"|"mouseup"|"mousemove"|"gamepadpressed"|"gamepadreleased"|"gamepadaxis"|"touchdown"|"touchup"|"touchmove"|"focuslost" Required event type.
+---@field scan? string For keydown/keyup: scancode name (for example "space", "a", "lshift"). At least one of `scan` or `key` is required.
+---@field key? string For keydown/keyup: keycode name. Derived from `scan` when omitted; at least one of `scan` or `key` is required.
+---@field button? string|integer For mousedown/mouseup (required) or gamepadpressed/gamepadreleased (string name required): mouse button name/integer or gamepad button name.
+---@field device? integer Gamepad device id for gamepad events. Default 0.
+---@field axis? string For gamepadaxis (required): gamepad axis name such as "leftx", "righty", "lefttrigger" or "righttrigger".
+---@field value? number For gamepadaxis: axis value (-1..1 for sticks, 0..1 for triggers). Default 0.
+---@field id? number For touchdown/touchup/touchmove: touch/finger id. Default 0.
+---@field x? number For mouse/touch events: screen x position; defaults to 0.
+---@field y? number For mouse/touch events: screen y position; defaults to 0.
+---@field dx? number For mousemove/touchmove: optional motion delta; defaults to 0.
+---@field dy? number For mousemove/touchmove: optional motion delta; defaults to 0.
+
+---Named action context. The implicit default context satisfies the module-level bind/push/query functions; menu or gameplay contexts can be layered over it. Active contexts are selected by priority (higher wins), then stack order (more recently pushed wins), and an exclusive context hides everything below it. Disabled contexts stay on the stack but are skipped. The default context is always active at the lowest priority unless an exclusive context blocks it. Re-activating an inactive context resets its runtime state and suppresses edges for already-held controls.
 ---@class lovex.input.Context
 local LovexInputContext = {}
 
----Binds a new action into this context. Bindings is always an array of binding strings or key-vector tables. Raises if the name is already bound, an option is unknown/invalid, or a binding is malformed.
+---Binds a new action into this context. Bindings is always an array of binding strings or key-vector tables. Raises if the name is already bound, an option is unknown/invalid, or a binding is malformed or incompatible with the action type.
 ---@param name string Unique action name within the context.
 ---@param actionType lovex.input.ActionType Value shape: "button", "axis" or "vector2".
 ---@param bindings (string|lovex.input.KeyVector)[] Array of binding strings or key-vector tables.
 ---@param options? lovex.input.ActionOptions Optional thresholds, buffer, hold/tap/multiTap, deadzone and binding constraints.
----@return lovex.input.Context self
+---@return lovex.input.Context self This context, for chaining.
 function LovexInputContext:bind(name, actionType, bindings, options) end
 
 ---Removes an action from this context. Unknown names are ignored.
 ---@param name string Action name to remove.
----@return lovex.input.Context self
+---@return lovex.input.Context self This context, for chaining.
 function LovexInputContext:unbind(name) end
 
 ---Removes every action binding from this context.
----@return lovex.input.Context self
+---@return lovex.input.Context self This context, for chaining.
 function LovexInputContext:clear() end
 
----Sets the context priority; higher values win when several active contexts define the same action.
----@param priority integer Integer priority.
----@return lovex.input.Context self
+---Sets the context priority; higher values win when several active contexts define the same action. Integer value required.
+---@param priority integer Integer priority. Default 0.
+---@return lovex.input.Context self This context, for chaining.
 function LovexInputContext:setPriority(priority) end
 
 ---Sets whether this context hides lower-priority contexts while active.
----@param exclusive boolean True to block lower contexts while active.
----@return lovex.input.Context self
+---@param exclusive boolean True to block lower contexts while active. Default false.
+---@return lovex.input.Context self This context, for chaining.
 function LovexInputContext:setExclusive(exclusive) end
 
 ---Enables or disables this context. Disabled contexts stay on the stack but do not win arbitration.
----@param enabled boolean True to enable, false to disable.
----@return lovex.input.Context self
+---@param enabled boolean True to enable, false to disable. Default true.
+---@return lovex.input.Context self This context, for chaining.
 function LovexInputContext:setEnabled(enabled) end
 
 ---Returns this context's name.
----@return string name
+---@return string name Context name.
 function LovexInputContext:getName() end
 
----Named action system with buffered presses, interaction timers, context priority and a transformed primary pointer. Raw love.* callbacks remain untouched.
+---Named action system with buffered presses, interaction timers, context priority and a transformed primary pointer. Raw love.* callbacks remain untouched. Actions are resolved only in active contexts; buffered presses are recorded on the tick an action goes down when `buffer > 0`, and cleared when the context deactivates, on focus loss, or by `clear`.
 lovex.input = {}
 
----Updates timers, buffered presses, action edges, interaction phases/repeats and pointer state. Call once per simulation tick before game logic. Invalid or omitted dt is treated as 0.
----@param dt? number Elapsed seconds for this tick; defaults to 0.
+---Updates timers, buffered presses, action edges, interaction phases/repeats and pointer state. Call once per simulation tick before game logic. Drains injected and captured events in order, seeds newly bound actions without emitting edges for already-held controls, and refreshes pointer edges/deltas. Omitted dt defaults to 0; negative or non-finite dt is treated as 0.
+---@param dt? number Elapsed seconds for this tick; non-number values raise an error, negative/non-finite values act as 0. Default 0.
 function lovex.input.update(dt) end
 
----Binds an action into the implicit default context. Bindings is an array table of binding strings or key-vector tables.
+---Binds an action into the implicit default context. Bindings is an array table of binding strings or key-vector tables. Raises on duplicate names, unknown/invalid options, or malformed bindings.
 ---@param name string Unique action name within the default context.
 ---@param actionType lovex.input.ActionType Value shape: "button", "axis" or "vector2".
 ---@param bindings (string|lovex.input.KeyVector)[] Array of binding strings or key-vector tables.
 ---@param options? lovex.input.ActionOptions Optional action options.
 function lovex.input.bind(name, actionType, bindings, options) end
 
----Returns the named context, creating it if needed, and applies any supplied options (priority, exclusive, enabled). The default context always exists.
+---Returns the named context, creating it if needed, and applies any supplied options (priority, exclusive, enabled). The default context always exists. Options must be a table when provided and are applied immediately.
 ---@param name string Context name.
----@param options? { priority?: integer, exclusive?: boolean, enabled?: boolean } Context options applied when provided.
----@return lovex.input.Context context
+---@param options? { priority?: integer, exclusive?: boolean, enabled?: boolean } Optional context settings: priority integer (default 0), exclusive boolean (default false), enabled boolean (default true). Unknown fields are ignored.
+---@return lovex.input.Context context The context handle.
 function lovex.input.context(name, options) end
 
----Activates a context on the context stack. A string name is resolved to an existing context. Pushing an already-active context updates its stack position.
+---Activates a context on the context stack. A string name must resolve to an existing context or an error is raised; passing a context handle activates it. Pushing an already-active context removes and re-appends it at the top, updating its stack position.
 ---@param context lovex.input.Context|string Context handle or existing context name.
----@return lovex.input.Context context The activated context.
+---@return lovex.input.Context context The activated context handle.
 function lovex.input.push(context) end
 
----Deactivates a context and removes it from the active stack.
+---Deactivates a context and removes it from the active stack. With no argument, pops the most recently pushed context. With a handle, removes that context from wherever it sits in the stack; string names are not accepted.
 ---@param context? lovex.input.Context Context handle; omit/nil to pop the most recently pushed context.
----@return lovex.input.Context|nil context The popped context, or nil when none was active.
+---@return lovex.input.Context|nil context The removed context handle, or nil when the stack was empty or the handle was not on the stack.
 function lovex.input.pop(context) end
 
----Returns whether the named action is currently down. Unknown actions return false.
+---Returns whether the named action is currently down in an active context. Unknown actions, disabled contexts, and contexts hidden by an exclusive context return false.
 ---@param name string Action name.
----@return boolean held
+---@return boolean held True when the action is down.
 function lovex.input.held(name) end
 
----Returns whether the named action became down during the latest update. Press-and-release within one tick still produces a press edge here.
+---Returns whether the named action became down during the latest update in an active context. A press and release within one tick still produces a press edge; press-and-release edges are cleared at the start of each update.
 ---@param name string Action name.
----@return boolean pressed
+---@return boolean pressed True on the tick the action went down.
 function lovex.input.pressed(name) end
 
----Returns whether the named action became up during the latest update.
+---Returns whether the named action became up during the latest update in an active context. Unknown or inactive actions return false.
 ---@param name string Action name.
----@return boolean released
+---@return boolean released True on the tick the action went up.
 function lovex.input.released(name) end
 
----Returns the current action value: a number for button/axis actions, or a Vec2 for vector2 actions. Unknown actions return nil.
+---Returns the current action value: a number for button/axis actions (button strength 0..1, axis -1..1 after deadzone), or a fresh Vec2 snapshot for vector2 actions (radial deadzone applied). Unknown actions return nil.
 ---@param name string Action name.
 ---@return number|lovex.math.Vec2|nil value Current value, or nil when the action is unknown.
 function lovex.input.value(name) end
 
----Returns whether a press exists inside the action's buffer window (`now - buffer <= pressTime <= now`) without consuming it. Requires a positive `buffer` option; unknown actions and actions without buffering return false. Does not affect pressed/held edges.
+---Returns whether the action has any press inside its buffer window (`pressTime >= now - buffer`) without consuming it. Requires a positive `buffer` option; unknown actions, inactive actions, and actions without buffering return false. Does not modify `pressed`, `held`, `released`, `phase`, or `progress`; inspecting it does not consume a press or affect `claim`/`status` buffering.
 ---@param name string Action name.
 ---@return boolean buffered True when at least one unexpired press is buffered.
 function lovex.input.buffered(name) end
 
----Consumes the oldest unexpired buffered press for the named action and returns true. Returns false when the action is unknown, has no buffer option, or no press remains in the window. Other buffered presses remain until consumed or expired.
+---Consumes exactly one buffered press for the named action and returns whether one was consumed. On success it removes the oldest unexpired press (the earliest press still satisfying `pressTime >= now - buffer`, where `now` is the last updated input clock) and returns true; other buffered presses remain until claimed or expired. Returns false for an unknown action, an action in an inactive context, an action with no `buffer` option or `buffer <= 0`, or when every buffered press has expired. Expired entries are skipped and may remain until the next `update` prunes them. `claim` only removes a press from the buffer: it does not change `pressed`, `held`, `released`, interaction `phase`/`progress`, or input edges, and the action remains down while its controls are held. Because `status().buffered` and `status().bufferLeft` read the same buffer, claiming updates them to the next remaining press (or false/0).
 ---@param name string Action name.
----@return boolean claimed True when a buffered press was consumed.
+---@return boolean claimed True when the oldest unexpired buffered press was removed.
 function lovex.input.claim(name) end
 
----Returns a snapshot of the named action's runtime status, including interaction phase, held duration, repeat count, source, and buffered press state (buffered and bufferLeft). Unknown actions return nil.
+---Returns a snapshot of the named action's runtime status, including interaction phase, held duration, repeat count, source, and buffered press state (`buffered` and `bufferLeft` for the oldest unexpired press). Unknown or inactive actions return nil. `bufferLeft` is the seconds remaining until expiry for the next press `claim` would consume; after a press expires `buffered` becomes false and `bufferLeft` is 0.
 ---@param name string Action name.
----@return lovex.input.Status|nil status
+---@return lovex.input.Status|nil status Runtime status snapshot, or nil when the action is not in an active context.
 function lovex.input.status(name) end
 
----Returns a snapshot of the primary mouse/touch pointer in world coordinates after the pointer transform.
----@return lovex.input.Pointer pointer
+---Returns a snapshot of the primary mouse/touch pointer in world coordinates after the pointer transform. Any touch takes precedence over the mouse. When ImGui input arbitration suppresses mouse input, deltas are 0 and down/pressed/released are false while position still updates; dx/dy reset to 0 when the owning source changes.
+---@return lovex.input.Pointer pointer Snapshot of the current primary pointer.
 function lovex.input.pointer() end
 
----Sets or clears the screen-to-world pointer transform sampled during input.update. Use the inverse of the camera transform when the camera moves; nil restores identity.
+---Sets or clears the screen-to-world pointer transform applied during `input.update`. Use the inverse of the camera transform when the camera moves; nil clears the stored transform and restores identity for future updates. Pass a love.math.Transform or nil; any other value raises an error.
 ---@param transform? love.math.Transform Screen-to-world transform, or nil to clear it.
 function lovex.input.setPointerTransform(transform) end
 
----Returns a copy of the active pointer transform, or nil when identity is active.
----@return love.math.Transform|nil transform
+---Returns a copy of the currently stored pointer transform, or nil when no transform is set (or after clearing it with setPointerTransform(nil) or the screen manager). Setting an identity transform still returns a Transform; this does not test whether the transform is identity.
+---@return love.math.Transform|nil transform Copied transform, or nil when no transform is stored.
 function lovex.input.getPointerTransform() end
 
----Resets captured device state (keys, mouse buttons, touches) and action runtime state including buffered presses, timers and pointer deltas. Contexts and bindings remain registered.
+---Resets captured device state (keys, mouse buttons, touch points, raw gamepad state) and all action runtime state including buffered presses, timers, phases, repeat counts, pointer state and pointer deltas. Contexts, bindings, context stack, and the stored pointer transform remain registered.
 function lovex.input.clear() end
 
----Queues a synthetic event for the next input.update. Intended for tests and replays; event types are keydown, keyup, mousedown, mouseup, mousemove, gamepadpressed, gamepadreleased, gamepadaxis, touchdown, touchup, touchmove and focuslost.
----@param event table Synthetic event table with a `type` field and event-specific fields.
+---Queues a synthetic event for the next `input.update`, preserving queue order. Intended for tests and replays. Accepts event types keydown, keyup, mousedown, mouseup, mousemove, gamepadpressed, gamepadreleased, gamepadaxis, touchdown, touchup, touchmove and focuslost. Non-table events, unknown types, missing required fields, and unknown names raise errors.
+---@param event lovex.input.InjectEvent Synthetic event table with a required `type` field and event-specific fields.
 function lovex.input.inject(event) end
 
 -- Runtime API additions absent from the upstream editor stub.
@@ -19747,18 +19884,20 @@ function WheelJoint:setSpringStiffness(value) end
 function WheelJoint:setStiffness(stiffness) end
 
 ---Pure table and string helpers with no randomness.
+---Options for lovex.util.fit.
 ---@class lovex.util.FitOptions
----@field integer? boolean Require an integer scale; minimum 1.
+---@field integer? boolean Require an integer scale (floored, minimum 1). Default false.
 
+---Placement result returned by lovex.util.fit.
 ---@class lovex.util.Fit
----@field x number Screen x offset.
----@field y number Screen y offset.
----@field scale number Uniform scale.
----@field width number Scaled content width.
----@field height number Scaled content height.
+---@field x number Screen x offset used to centre the content.
+---@field y number Screen y offset used to centre the content.
+---@field scale number Uniform scale factor.
+---@field width number Scaled content width in screen units.
+---@field height number Scaled content height in screen units.
 
 ---@class lovex.util
----@field StateMachine lovex.util.StateMachineConstructor
+---@field StateMachine lovex.util.StateMachineConstructor Constructor table for lovex.util.StateMachine.new.
 lovex.util = {}
 
 ---Returns a shallow copy with the same keys and values.
@@ -19782,341 +19921,367 @@ function lovex.util.merge(target, source) end
 function lovex.util.defaults(target, source) end
 
 ---Returns the keys as an array. Pair order is unspecified.
----@param source table
----@return any[]
+---@param source table Source table.
+---@return any[] Array of keys.
 function lovex.util.keys(source) end
 
 ---Returns the values as an array. Pair order is unspecified.
----@param source table
----@return any[]
+---@param source table Source table.
+---@return any[] Array of values.
 function lovex.util.values(source) end
 
 ---Counts every key, including non-array keys.
----@param source table
----@return integer
+---@param source table Source table.
+---@return integer Number of keys.
 function lovex.util.size(source) end
 
 ---Searches a contiguous array using Lua equality.
----@param array any[]
----@param value any
----@return boolean
+---@param array any[] Array table to search.
+---@param value any Value compared with Lua equality.
+---@return boolean True when found.
 function lovex.util.contains(array, value) end
 
 ---Returns the 1-based index of the first match, or nil.
----@param array any[]
----@param value any
----@return integer|nil
+---@param array any[] Array table to search.
+---@param value any Value compared with Lua equality.
+---@return integer|nil 1-based index of first match, or nil.
 function lovex.util.index_of(array, value) end
 
 ---Removes the first match in place, shifts later elements down and returns whether a match existed.
----@param array any[]
----@param value any
+---@param array any[] Array table to modify.
+---@param value any Value compared with Lua equality.
 ---@return boolean removed
 function lovex.util.remove_value(array, value) end
 
 ---Appends every source array element to target in order.
----@param target any[]
----@param source any[]
+---@param target any[] Target array to append to.
+---@param source any[] Source array whose elements are appended.
 ---@return any[] target
 function lovex.util.append_all(target, source) end
 
 ---Splits on a literal separator. Empty fields are kept; an empty separator is an error.
----@param text string
----@param separator string
----@return string[]
+---@param text string Text to split.
+---@param separator string Non-empty literal separator.
+---@return string[] Array of fields.
 function lovex.util.split(text, separator) end
 
 ---Joins array values with a separator, converting each value with tostring.
----@param array any[]
----@param separator string
----@return string
+---@param array any[] Array whose values are joined.
+---@param separator string Separator inserted between values.
+---@return string Joined string.
 function lovex.util.join(array, separator) end
 
 ---Trims ASCII whitespace from both ends.
----@param text string
----@return string
+---@param text string Text to trim.
+---@return string Trimmed string.
 function lovex.util.trim(text) end
 
 ---Literal prefix check.
----@param text string
----@param prefix string
----@return boolean
+---@param text string Text to test.
+---@param prefix string Literal prefix.
+---@return boolean True when text starts with prefix.
 function lovex.util.starts_with(text, prefix) end
 
 ---Literal suffix check.
----@param text string
----@param suffix string
----@return boolean
+---@param text string Text to test.
+---@param suffix string Literal suffix.
+---@return boolean True when text ends with suffix.
 function lovex.util.ends_with(text, suffix) end
 
----Fits content into a container, centred, preserving aspect ratio.
----@param contentWidth number
----@param contentHeight number
----@param containerWidth number
----@param containerHeight number
----@param options? lovex.util.FitOptions
----@return lovex.util.Fit
+---Fits content into a container, centred, preserving aspect ratio. All four dimensions must be positive finite numbers or an error is raised. With `options.integer`, the scale is floored and clamped to at least 1.
+---@param contentWidth number Positive finite content width.
+---@param contentHeight number Positive finite content height.
+---@param containerWidth number Positive finite container width.
+---@param containerHeight number Positive finite container height.
+---@param options? lovex.util.FitOptions Optional integer-scale flag.
+---@return lovex.util.Fit fit Placement with offsets, scale and scaled dimensions.
 function lovex.util.fit(contentWidth, contentHeight, containerWidth, containerHeight, options) end
 
----Maps screen coordinates into fitted canvas coordinates.
----@param x number
----@param y number
----@param fit lovex.util.Fit
----@return lovex.math.Vec2
+---Maps screen coordinates into fitted canvas coordinates using fit.x, fit.y and fit.scale. fit.x/y must be finite and fit.scale positive finite or an error is raised.
+---@param x number Screen x coordinate.
+---@param y number Screen y coordinate.
+---@param fit lovex.util.Fit Placement returned by fit (or equivalent table).
+---@return lovex.math.Vec2 vector Canvas coordinate (x - fit.x) / fit.scale, (y - fit.y) / fit.scale.
 function lovex.util.screenToCanvas(x, y, fit) end
 
----Maps fitted canvas coordinates into screen coordinates.
----@param x number
----@param y number
----@param fit lovex.util.Fit
----@return lovex.math.Vec2
+---Maps fitted canvas coordinates into screen coordinates using fit.x, fit.y and fit.scale. fit.x/y must be finite and fit.scale positive finite or an error is raised.
+---@param x number Canvas x coordinate.
+---@param y number Canvas y coordinate.
+---@param fit lovex.util.Fit Placement returned by fit (or equivalent table).
+---@return lovex.math.Vec2 vector Screen coordinate x * fit.scale + fit.x, y * fit.scale + fit.y.
 function lovex.util.canvasToScreen(x, y, fit) end
 
----Returns the screen-to-canvas transform for a fit.
----@param fit lovex.util.Fit
----@return love.math.Transform
+---Returns the screen-to-canvas transform for a fit (uniform scale by 1/fit.scale, then translate by -fit.x, -fit.y). fit.x/y must be finite and fit.scale positive finite or an error is raised.
+---@param fit lovex.util.Fit Placement returned by fit (or equivalent table).
+---@return love.math.Transform transform New screen-to-canvas transform.
 function lovex.util.screenToCanvasTransform(fit) end
 
----Converts a CSS-style hex color (#rgb, #rgba, #rrggbb or #rrggbbaa) to {r, g, b, a} in 0..1.
----@param hex string
----@return number[] color
+---Converts a CSS-style hex color to {r, g, b, a} in 0..1. Accepts an optional leading `#` and 3, 4, 6 or 8 hex digits (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`); missing alpha defaults to 1. Non-strings, wrong lengths, or invalid hex digits raise errors.
+---@param hex string Hex color string with optional `#`.
+---@return number[] color New {r, g, b, a} table in 0..1.
 function lovex.util.hexToColor(hex) end
 
----Converts a color table {r, g, b, a?} in 0..1 to lowercase #rrggbb or #rrggbbaa.
----@param color number[]
----@return string hex
+---Converts a positional color table {r, g, b, a?} in 0..1 to lowercase `#rrggbb` or `#rrggbbaa`. Missing components default to r/g/b = 0 and a = 1; components must be finite numbers and are clamped to 0..1, rounded to bytes. Alpha is omitted when the rounded alpha byte is 255. Named fields are not read.
+---@param color number[] Positional color table.
+---@return string hex Lowercase hex color string.
 function lovex.util.colorToHex(color) end
 
----Converts an sRGB channel or color table to linear light. Tables return a new {r, g, b, a} table.
----@param value number|number[]
----@return number|number[]
+---Converts an sRGB channel or positional color table to linear light. A number must be finite and returns a number. A table reads positional [1..4] components (r/g/b required finite, alpha optional default 1 and copied unchanged) and returns a new {r, g, b, a} table; invalid types/components raise errors.
+---@param value number|number[] Finite channel value or positional {r, g, b, a?} table.
+---@return number|number[] converted Converted number or new 4-component color table.
 function lovex.util.srgbToLinear(value) end
 
----Converts a linear-light channel or color table to sRGB. Tables return a new {r, g, b, a} table.
----@param value number|number[]
----@return number|number[]
+---Converts a linear-light channel or positional color table to sRGB. A number must be finite and returns a number. A table reads positional [1..4] components (r/g/b required finite, alpha optional default 1 and copied unchanged) and returns a new {r, g, b, a} table; invalid types/components raise errors.
+---@param value number|number[] Finite channel value or positional {r, g, b, a?} table.
+---@return number|number[] converted Converted number or new 4-component color table.
 function lovex.util.linearToSrgb(value) end
 
+---Definition table for lovex.util.StateMachine.new. States are validated eagerly: each state must be a table whose enter/update/exit fields are functions when present, and the initial state must exist. Unknown top-level fields are ignored.
 ---@class lovex.util.StateMachineDefinition
----@field initial string Name of the starting state. Must exist in states.
----@field states table<string, lovex.util.StateMachineState> Non-empty map of state names to state tables.
----@field historySize? integer Maximum previous state names kept, positive integer. Default 4.
+---@field initial string Name of the starting state. Must exist in states; unknown names raise an error.
+---@field states table<string, lovex.util.StateMachineState> Non-empty map of string state names to state tables. Empty or non-table values raise errors.
+---@field historySize? integer Maximum previous state names kept (>= 1). Default 4.
 
+---A state table in a StateMachine definition. Hooks receive the state table itself, the machine, and extra arguments.
 ---@class lovex.util.StateMachineState
----@field enter? fun(self: lovex.util.StateMachineState, machine: lovex.util.StateMachine, ...): nil Called when the state becomes current; extra args come from new/switch.
----@field update? fun(self: lovex.util.StateMachineState, machine: lovex.util.StateMachine, dt: number, ...): nil Called by machine:update with dt and extra args.
----@field exit? fun(self: lovex.util.StateMachineState, machine: lovex.util.StateMachine): nil Called before leaving the state.
+---@field enter? fun(self: lovex.util.StateMachineState, machine: lovex.util.StateMachine, ...): nil Called when the state becomes current; extra args come from new/switch. Must be a function when present.
+---@field update? fun(self: lovex.util.StateMachineState, machine: lovex.util.StateMachine, dt: number, ...): nil Called by machine:update with dt and extra args. Must be a function when present.
+---@field exit? fun(self: lovex.util.StateMachineState, machine: lovex.util.StateMachine): nil Called before leaving the state. Must be a function when present.
 
 ---A one-current-state machine with a bounded history of previous state names, newest first.
 ---@class lovex.util.StateMachine
 local LovexStateMachine = {}
 
----Exits the current state, records its name in history, then enters name with any extra arguments.
----@param name string
----@param ... any
----@return lovex.util.StateMachine self
+---Exits the current state, records its name in history, then enters name with any extra arguments passed to the new state's enter hook. Raises for non-string/unknown target names or when called from inside an enter/exit hook.
+---@param name string Target state name; must exist.
+---@param ... any Extra arguments forwarded to the target enter hook.
+---@return lovex.util.StateMachine self This machine, for chaining.
 function LovexStateMachine:switch(name, ...) end
 
----Calls the current state's update hook with dt and any extra arguments.
+---Calls the current state's update hook with dt and any extra arguments. dt must be a finite number; raises when called from inside an enter/exit hook. Does nothing when the current state has no update hook.
 ---@param dt number Finite delta time in seconds.
----@param ... any
+---@param ... any Extra arguments forwarded to the update hook.
 function LovexStateMachine:update(dt, ...) end
 
 ---Returns the current state name.
----@return string
+---@return string name Current state name.
 function LovexStateMachine:getCurrent() end
 
----Returns a copy of previous state names, newest first, bounded by historySize.
----@return string[]
+---Returns a fresh array copy of previous state names, newest first, bounded by historySize.
+---@return string[] history Previous state names, newest first.
 function LovexStateMachine:getHistory() end
 
----Returns the state name left distance switches ago. Distance 0 is the previous state; out of range returns nil.
+---Returns the state name left distance switches ago. Distance 0 is the previous state; out of range returns nil. distance must be a nonnegative integer when provided or an error is raised.
 ---@param distance? integer Nonnegative integer. Default 0.
----@return string|nil
+---@return string|nil name State name, or nil when out of range.
 function LovexStateMachine:getRecent(distance) end
 
 ---@class lovex.util.StateMachineConstructor
 lovex.util.StateMachine = {}
 
----Creates a state machine and calls the initial state's optional enter hook with extra arguments.
----@param definition lovex.util.StateMachineDefinition
+---Creates a state machine and calls the initial state's optional enter hook with extra arguments. Validates the definition eagerly and raises for missing/invalid fields, non-function hooks, or an initial state that does not exist.
+---@param definition lovex.util.StateMachineDefinition Definition table.
 ---@param ... any Extra arguments passed to the initial state's enter hook.
----@return lovex.util.StateMachine
+---@return lovex.util.StateMachine machine New state machine.
 function lovex.util.StateMachine.new(definition, ...) end
 
----A deterministic random-number generator.
+---Flavor names accepted by the RNG constructor. "fast"/"xoshiro128" use xoshiro128, "default"/"xoshiro256" use xoshiro256, and "secure"/"chacha20" use ChaCha20. Unknown names raise errors.
+---@alias lovex.random.Flavor "fast"|"xoshiro128"|"default"|"xoshiro256"|"secure"|"chacha20"
+
+---A deterministic random-number generator. Methods consume from the stream; `seed` resets it to a 64-bit integer seed. The flavor is fixed at construction. `lovex.random.RNG(flavor, seed?)` creates a new instance: flavor is required, seed is optional (OS/entropy seed when omitted).
 ---@class lovex.RNG
 local LovexRNG = {}
 
----Returns a float in [0, 1), or in [min, max).
+---Returns a uniformly distributed float in [0, 1), or in [min, max) when two numbers are supplied. With (min, max), min must be <= max (otherwise an error is raised); min == max returns min without consuming randomness. Other argument counts raise an error.
 ---@overload fun(self: lovex.RNG, min: number, max: number): number
----@return number
+---@return number value Random float in [0, 1), or [min, max).
 function LovexRNG:random() end
 
----Returns an unbiased integer in the inclusive range [min, max].
----@param min integer
----@param max integer
----@return integer
+---Returns an unbiased integer in the inclusive range [min, max]. min must be <= max or an error is raised; min == max returns min.
+---@param min integer Inclusive lower bound.
+---@param max integer Inclusive upper bound; must be >= min.
+---@return integer value Uniform integer in [min, max].
 function LovexRNG:integer(min, max) end
 
----Returns true with the given probability; chance defaults to 0.5.
----@param chance? number
----@return boolean
+---Returns true with the given probability; chance defaults to 0.5 and must be in 0..1 (outside values raise an error). chance <= 0 always returns false and chance >= 1 always returns true.
+---@param chance? number Probability in 0..1. Default 0.5.
+---@return boolean result True with probability chance.
 function LovexRNG:bool(chance) end
 
 ---Returns -1 or 1 with equal probability.
----@return integer
+---@return integer value -1 or 1.
 function LovexRNG:sign() end
 
----Picks an array element uniformly, or with relative weights when probs is given.
----Returns the value and its 1-based index; empty arrays return nil.
----@param array any[]
----@param probs? number[]
----@return any value
----@return integer|nil index
+---Picks an array element uniformly, or with relative weights when probs is given. The array is read as a contiguous 1-based sequence (rawlen). With probs, lengths must match, every weight must be finite and non-negative, and at least one weight must be positive (otherwise an error is raised). Returns the value and its 1-based index; empty arrays return nil, nil.
+---@param array any[] Choice array (contiguous, 1-based).
+---@param probs? number[] Optional matching array of non-negative finite weights.
+---@return any value Chosen value, or nil for an empty array.
+---@return integer|nil index 1-based chosen index, or nil for an empty array.
 function LovexRNG:choice(array, probs) end
 
----Shuffles a contiguous array in place with Fisher-Yates and returns it.
----@param array any[]
----@return any[] array
+---Shuffles a contiguous array in place with Fisher-Yates using this RNG and returns the same table.
+---@param array any[] Array to shuffle in place (1..#array).
+---@return any[] array The same array table.
 function LovexRNG:shuffle(array) end
 
----Returns a shuffled copy, leaving the input unchanged.
----@param array any[]
----@return any[]
+---Returns a shuffled copy of the contiguous array, leaving the input unchanged.
+---@param array any[] Source array (1..#array).
+---@return any[] shuffled New shuffled array.
 function LovexRNG:shuffled(array) end
 
----Returns a uniformly distributed unit Vec2.
----@return lovex.math.Vec2
+---Returns a uniformly distributed unit-length Vec2 on the unit circle.
+---@return lovex.math.Vec2 vector Unit direction vector.
 function LovexRNG:direction() end
 
----Resets the stream to a 64-bit integer seed.
----@param seed integer
----@return lovex.RNG self
+---Resets the stream to a 64-bit integer seed and returns self.
+---@param seed integer 64-bit seed value.
+---@return lovex.RNG self This RNG, for chaining.
 function LovexRNG:seed(seed) end
 
----Returns the canonical flavor name.
----@return string
+---Returns the canonical flavor name: "fast", "default" or "secure".
+---@return string name Canonical flavor name.
 function LovexRNG:flavor() end
 
+---Creates deterministic RNGs; no module-level RNG state exists.
 ---@class lovex.random
 lovex.random = {}
 
----Creates a deterministic RNG. Without a seed the stream uses OS entropy.
+---Creates a deterministic RNG. Without a seed the stream uses OS entropy. The constructor table is callable as `lovex.random.RNG(flavor, seed?)`.
 ---@class lovex.random.RNGConstructor
----@operator call(...): lovex.RNG
+---@operator call(flavor: lovex.random.Flavor, seed?: integer): lovex.RNG
 lovex.random.RNG = {}
 
+---Camera anchor inside a viewport: "center" places the camera point at the viewport centre, "topleft" at the top-left corner.
 ---@alias lovex.viewport.CameraMode "center"|"topleft"
 
+---Settings for lovex.viewport.new. Unknown keys are ignored; invalid values raise errors.
 ---@class lovex.viewport.ViewportSettings
----@field format? string Canvas format. Default "rgba8".
----@field msaa? integer Canvas MSAA samples. Default 0.
+---@field format? string Canvas pixel format name from LÖVE (for example "normal", "rgba8"). Default "normal".
+---@field msaa? integer Canvas MSAA sample count (>= 0). Default 0.
 ---@field cameraMode? lovex.viewport.CameraMode Camera anchor. Default "center".
 
----A render target with a camera and its own canvas.
+---A render target with a camera and its own canvas. Create with lovex.viewport.new. The viewport owns its canvas and camera; push/pop are atomic and share the active viewport stack with Draw.
 ---@class lovex.viewport.Viewport
 local LovexViewport = {}
 
----@return integer
+---Returns the viewport canvas width in pixels.
+---@return integer width Width in pixels.
 function LovexViewport:getWidth() end
 
----@return integer
+---Returns the viewport canvas height in pixels.
+---@return integer height Height in pixels.
 function LovexViewport:getHeight() end
 
----@param width integer
----@param height integer
----@return lovex.viewport.Viewport self
+---Resizes the viewport canvas to width x height and reapplies the camera limits. Both dimensions must be positive integers or an error is raised. Raises when the viewport is currently active (pushed). Returns self.
+---@param width integer New width in pixels (> 0).
+---@param height integer New height in pixels (> 0).
+---@return lovex.viewport.Viewport self This viewport, for chaining.
 function LovexViewport:setSize(width, height) end
 
----@return love.graphics.Texture canvas
+---Returns the viewport canvas texture.
+---@return love.graphics.Texture canvas Canvas texture owned by the viewport.
 function LovexViewport:getCanvas() end
 
----@return lovex.viewport.Camera
+---Returns the camera tied to this viewport.
+---@return lovex.viewport.Camera camera The viewport's camera.
 function LovexViewport:getCamera() end
 
----@return lovex.viewport.CameraMode
+---Returns the camera anchor mode.
+---@return lovex.viewport.CameraMode mode "center" or "topleft".
 function LovexViewport:getCameraMode() end
 
----Saves the graphics state, selects the viewport canvas and applies the camera transform.
+---Saves the graphics state (full stack), selects this viewport's canvas as render target and applies its camera transform. Requires a created love.graphics module. Must be paired with a matching pop when this viewport is the top active viewport.
 function LovexViewport:push() end
 
----Restores the graphics state saved by the matching push.
+---Restores the graphics state saved by this viewport's matching push. Raises when no viewport is active, when this viewport is not the top active viewport, or when the graphics stack was changed while it was active.
 function LovexViewport:pop() end
 
----A camera tied to one viewport. Fields are writable and limits are applied immediately.
+---A camera tied to one viewport. `x`, `y`, `zoom` and `rotation` are writable fields and limits are applied immediately; assigning invalid values raises errors through the setters. World-to-viewport uses anchor + zoom * rotate(world - camera).
 ---@class lovex.viewport.Camera
----@field x number World point at the viewport anchor.
----@field y number World point at the viewport anchor.
----@field zoom number Uniform world-to-pixel scale. Must be positive.
----@field rotation number View rotation in radians.
+---@field x number World point at the viewport anchor (finite).
+---@field y number World point at the viewport anchor (finite).
+---@field zoom number Uniform world-to-pixel scale (positive finite).
+---@field rotation number View rotation in radians (finite).
 local LovexViewportCamera = {}
 
----@return lovex.math.Vec2
+---Returns the camera anchor position as a new Vec2.
+---@return lovex.math.Vec2 position Position (x, y).
 function LovexViewportCamera:getPosition() end
 
----@param position lovex.math.Vec2|number
----@param y? number
----@return lovex.viewport.Camera self
+---Sets the camera position. Accepts a Vec2 or (x, y); values must be finite or an error is raised. Limits are applied immediately. Returns self.
+---@param position lovex.math.Vec2|number New x position, or a Vec2 position.
+---@param y? number New y position when position is a number.
+---@return lovex.viewport.Camera self This camera, for chaining.
 function LovexViewportCamera:setPosition(position, y) end
 
----@return number
+---Returns the uniform zoom factor.
+---@return number zoom Zoom factor (> 0).
 function LovexViewportCamera:getZoom() end
 
----@param zoom number
----@return lovex.viewport.Camera self
+---Sets the uniform zoom factor; must be positive finite or an error is raised. Limits are applied immediately. Returns self.
+---@param zoom number New zoom (> 0, finite).
+---@return lovex.viewport.Camera self This camera, for chaining.
 function LovexViewportCamera:setZoom(zoom) end
 
----@return number
+---Returns the camera rotation in radians.
+---@return number rotation Rotation in radians.
 function LovexViewportCamera:getRotation() end
 
----@param radians number
----@return lovex.viewport.Camera self
+---Sets the camera rotation in radians; must be finite or an error is raised. Limits are applied immediately. Returns self.
+---@param radians number New rotation in radians (finite).
+---@return lovex.viewport.Camera self This camera, for chaining.
 function LovexViewportCamera:setRotation(radians) end
 
----@param left number
----@param top number
----@param right number
----@param bottom number
----@return lovex.viewport.Camera self
+---Sets world-space camera limits and clamps the camera immediately. All bounds must be finite and satisfy left <= right and top <= bottom or an error is raised. Returns self.
+---@param left number Minimum visible world x.
+---@param top number Minimum visible world y.
+---@param right number Maximum visible world x.
+---@param bottom number Maximum visible world y.
+---@return lovex.viewport.Camera self This camera, for chaining.
 function LovexViewportCamera:setLimits(left, top, right, bottom) end
 
----@return lovex.viewport.Camera self
+---Removes camera limits. Returns self.
+---@return lovex.viewport.Camera self This camera, for chaining.
 function LovexViewportCamera:clearLimits() end
 
----@return number|nil left
----@return number|nil top
----@return number|nil right
----@return number|nil bottom
+---Returns the four limit values (left, top, right, bottom), or nil when no limits are set.
+---@return number|nil left Limit left, or nil.
+---@return number|nil top Limit top, or nil.
+---@return number|nil right Limit right, or nil.
+---@return number|nil bottom Limit bottom, or nil.
 function LovexViewportCamera:getLimits() end
 
----@param x number
----@param y number
----@return lovex.math.Vec2
+---Maps a world point to viewport pixel coordinates. Raises if the owning viewport was destroyed.
+---@param x number World x.
+---@param y number World y.
+---@return lovex.math.Vec2 vector Viewport pixel coordinate.
 function LovexViewportCamera:worldToViewport(x, y) end
 
----@param x number
----@param y number
----@return lovex.math.Vec2
+---Maps a viewport pixel coordinate to world coordinates. Raises if the owning viewport was destroyed.
+---@param x number Viewport x.
+---@param y number Viewport y.
+---@return lovex.math.Vec2 vector World coordinate.
 function LovexViewportCamera:viewportToWorld(x, y) end
 
----@return love.math.Transform
+---Returns a new copy of the world-to-viewport transform matrix as a love.math.Transform. Raises if the owning viewport was destroyed.
+---@return love.math.Transform transform World-to-viewport transform.
 function LovexViewportCamera:getTransform() end
 
----@return love.math.Transform
+---Returns a new copy of the inverse viewport-to-world transform as a love.math.Transform. Raises if the owning viewport was destroyed.
+---@return love.math.Transform transform Viewport-to-world transform.
 function LovexViewportCamera:getInverseTransform() end
 
----Pushes the graphics transform stack and applies the camera. Does not change the canvas.
+---Pushes the graphics transform stack and applies the camera matrix. Does not change the canvas. Requires a created love.graphics module; pair with pop.
 function LovexViewportCamera:push() end
 
----Restores the previous graphics transform.
+---Restores the previous graphics transform saved by push. Requires a created love.graphics module.
 function LovexViewportCamera:pop() end
 
----Creates a viewport with its own canvas and camera.
----@param width integer
----@param height integer
----@param settings? lovex.viewport.ViewportSettings
----@return lovex.viewport.Viewport
+---Creates a viewport with its own canvas and camera. Requires a created love.graphics module. Width/height must be positive integers and msaa non-negative; unknown format/cameraMode values raise errors.
+---@param width integer Canvas width in pixels (> 0).
+---@param height integer Canvas height in pixels (> 0).
+---@param settings? lovex.viewport.ViewportSettings Optional format, MSAA and camera mode.
+---@return lovex.viewport.Viewport viewport New viewport.
 function lovex.viewport.new(width, height, settings) end
 
 ---Viewports and cameras.
@@ -20125,21 +20290,22 @@ lovex.viewport = {}
 
 -- lovex.array ---------------------------------------------------------------------------
 
+---Typed native signed 32-bit integer array with 1-based integer indexing, strict element checks, # length and out-of-range errors.
 ---@class lovex.array.IntArray
 local LovexIntArray = {}
 
 ---Returns the number of elements; same as #array.
----@return integer
+---@return integer Element count.
 function LovexIntArray:getLength() end
 
----Resizes the array, preserving existing elements and filling new ones (default 0).
----@param count integer
----@param fill? integer
+---Resizes the array, preserving existing elements and filling new ones with fill (default 0). count must be a non-negative integer or an error is raised.
+---@param count integer New element count (>= 0).
+---@param fill? integer Fill value for new elements. Default 0.
 ---@return lovex.array.IntArray self
 function LovexIntArray:resize(count, fill) end
 
 ---Replaces every element with value.
----@param value integer
+---@param value integer Value to fill every element with.
 ---@return lovex.array.IntArray self
 function LovexIntArray:fill(value) end
 
@@ -20152,24 +20318,25 @@ function LovexIntArray:clear() end
 function LovexIntArray:copy() end
 
 ---Copies the array into a new 1-based Lua table.
----@return integer[]
+---@return integer[] New 1-based Lua table copy.
 function LovexIntArray:toTable() end
 
+---Typed native signed 64-bit integer array with 1-based integer indexing, strict element checks, # length and out-of-range errors.
 ---@class lovex.array.Int64Array
 local LovexInt64Array = {}
 
 ---Returns the number of elements; same as #array.
----@return integer
+---@return integer Element count.
 function LovexInt64Array:getLength() end
 
----Resizes the array, preserving existing elements and filling new ones (default 0).
----@param count integer
----@param fill? integer
+---Resizes the array, preserving existing elements and filling new ones with fill (default 0). count must be a non-negative integer or an error is raised.
+---@param count integer New element count (>= 0).
+---@param fill? integer Fill value for new elements. Default 0.
 ---@return lovex.array.Int64Array self
 function LovexInt64Array:resize(count, fill) end
 
 ---Replaces every element with value.
----@param value integer
+---@param value integer Value to fill every element with.
 ---@return lovex.array.Int64Array self
 function LovexInt64Array:fill(value) end
 
@@ -20182,24 +20349,25 @@ function LovexInt64Array:clear() end
 function LovexInt64Array:copy() end
 
 ---Copies the array into a new 1-based Lua table.
----@return integer[]
+---@return integer[] New 1-based Lua table copy.
 function LovexInt64Array:toTable() end
 
+---Typed native double-precision float array with 1-based integer indexing, strict element checks, # length and out-of-range errors.
 ---@class lovex.array.Float64Array
 local LovexFloat64Array = {}
 
 ---Returns the number of elements; same as #array.
----@return integer
+---@return integer Element count.
 function LovexFloat64Array:getLength() end
 
----Resizes the array, preserving existing elements and filling new ones (default 0.0).
----@param count integer
----@param fill? number
+---Resizes the array, preserving existing elements and filling new ones with fill (default 0.0). count must be a non-negative integer or an error is raised.
+---@param count integer New element count (>= 0).
+---@param fill? number Fill value for new elements. Default 0.0.
 ---@return lovex.array.Float64Array self
 function LovexFloat64Array:resize(count, fill) end
 
 ---Replaces every element with value.
----@param value number
+---@param value number Value to fill every element with.
 ---@return lovex.array.Float64Array self
 function LovexFloat64Array:fill(value) end
 
@@ -20212,24 +20380,25 @@ function LovexFloat64Array:clear() end
 function LovexFloat64Array:copy() end
 
 ---Copies the array into a new 1-based Lua table.
----@return number[]
+---@return number[] New 1-based Lua table copy.
 function LovexFloat64Array:toTable() end
 
+---Typed native bit-packed boolean array with 1-based integer indexing, strict element checks, # length and out-of-range errors.
 ---@class lovex.array.BoolArray
 local LovexBoolArray = {}
 
 ---Returns the number of elements; same as #array.
----@return integer
+---@return integer Element count.
 function LovexBoolArray:getLength() end
 
----Resizes the bit-packed array, preserving existing elements and filling new ones (default false).
----@param count integer
----@param fill? boolean
+---Resizes the bit-packed array, preserving existing elements and filling new ones with fill (default false). count must be a non-negative integer or an error is raised.
+---@param count integer New element count (>= 0).
+---@param fill? boolean Fill value for new elements. Default false.
 ---@return lovex.array.BoolArray self
 function LovexBoolArray:resize(count, fill) end
 
 ---Replaces every element with value.
----@param value boolean
+---@param value boolean Value to fill every element with.
 ---@return lovex.array.BoolArray self
 function LovexBoolArray:fill(value) end
 
@@ -20242,24 +20411,25 @@ function LovexBoolArray:clear() end
 function LovexBoolArray:copy() end
 
 ---Copies the array into a new 1-based Lua table.
----@return boolean[]
+---@return boolean[] New 1-based Lua table copy.
 function LovexBoolArray:toTable() end
 
+---Typed native contiguous Vec2 array with 1-based integer indexing, strict element checks, # length and out-of-range errors.
 ---@class lovex.array.Vec2Array
 local LovexVec2Array = {}
 
 ---Returns the number of vec2s; same as #array.
----@return integer
+---@return integer Element count.
 function LovexVec2Array:getLength() end
 
----Resizes the array, preserving existing vec2s and filling new ones with fill (default zero vector).
----@param count integer
----@param fill? lovex.math.Vec2
+---Resizes the array, preserving existing vec2s and filling new ones with fill (default zero vector). count must be a non-negative integer or an error is raised.
+---@param count integer New element count (>= 0).
+---@param fill? lovex.math.Vec2 Fill vector for new elements. Default zero Vec2.
 ---@return lovex.array.Vec2Array self
 function LovexVec2Array:resize(count, fill) end
 
 ---Replaces every vec2 with fill.
----@param value lovex.math.Vec2
+---@param value lovex.math.Vec2 Value to fill every element with.
 ---@return lovex.array.Vec2Array self
 function LovexVec2Array:fill(value) end
 
@@ -20272,24 +20442,25 @@ function LovexVec2Array:clear() end
 function LovexVec2Array:copy() end
 
 ---Copies the array into a new 1-based Lua table of Vec2 snapshots.
----@return lovex.math.Vec2[]
+---@return lovex.math.Vec2[] New 1-based Lua table of Vec2 snapshots.
 function LovexVec2Array:toTable() end
 
+---Typed native contiguous Vec3 array with 1-based integer indexing, strict element checks, # length and out-of-range errors.
 ---@class lovex.array.Vec3Array
 local LovexVec3Array = {}
 
 ---Returns the number of vec3s; same as #array.
----@return integer
+---@return integer Element count.
 function LovexVec3Array:getLength() end
 
----Resizes the array, preserving existing vec3s and filling new ones with fill (default zero vector).
----@param count integer
----@param fill? lovex.math.Vec3
+---Resizes the array, preserving existing vec3s and filling new ones with fill (default zero vector). count must be a non-negative integer or an error is raised.
+---@param count integer New element count (>= 0).
+---@param fill? lovex.math.Vec3 Fill vector for new elements. Default zero Vec3.
 ---@return lovex.array.Vec3Array self
 function LovexVec3Array:resize(count, fill) end
 
 ---Replaces every vec3 with fill.
----@param value lovex.math.Vec3
+---@param value lovex.math.Vec3 Value to fill every element with.
 ---@return lovex.array.Vec3Array self
 function LovexVec3Array:fill(value) end
 
@@ -20302,24 +20473,25 @@ function LovexVec3Array:clear() end
 function LovexVec3Array:copy() end
 
 ---Copies the array into a new 1-based Lua table of Vec3 snapshots.
----@return lovex.math.Vec3[]
+---@return lovex.math.Vec3[] New 1-based Lua table of Vec3 snapshots.
 function LovexVec3Array:toTable() end
 
+---Typed native contiguous Vec4 array with 1-based integer indexing, strict element checks, # length and out-of-range errors.
 ---@class lovex.array.Vec4Array
 local LovexVec4Array = {}
 
 ---Returns the number of vec4s; same as #array.
----@return integer
+---@return integer Element count.
 function LovexVec4Array:getLength() end
 
----Resizes the array, preserving existing vec4s and filling new ones with fill (default zero vector).
----@param count integer
----@param fill? lovex.math.Vec4
+---Resizes the array, preserving existing vec4s and filling new ones with fill (default zero vector). count must be a non-negative integer or an error is raised.
+---@param count integer New element count (>= 0).
+---@param fill? lovex.math.Vec4 Fill vector for new elements. Default zero Vec4.
 ---@return lovex.array.Vec4Array self
 function LovexVec4Array:resize(count, fill) end
 
 ---Replaces every vec4 with fill.
----@param value lovex.math.Vec4
+---@param value lovex.math.Vec4 Value to fill every element with.
 ---@return lovex.array.Vec4Array self
 function LovexVec4Array:fill(value) end
 
@@ -20332,136 +20504,140 @@ function LovexVec4Array:clear() end
 function LovexVec4Array:copy() end
 
 ---Copies the array into a new 1-based Lua table of Vec4 snapshots.
----@return lovex.math.Vec4[]
+---@return lovex.math.Vec4[] New 1-based Lua table of Vec4 snapshots.
 function LovexVec4Array:toTable() end
 
----Typed native arrays with 1-based indexing and strict element types.
+---Typed native arrays with 1-based indexing and strict element types. Use `#array` or getLength for length; indexing reads/writes 1..#array and out-of-range or non-integer indices raise errors. `__tostring` returns a debug string.
 ---@class lovex.array
 lovex.array = {}
 
----Creates a signed 32-bit integer array from a count and optional fill, or copies a Lua sequence.
+---Creates a signed 32-bit integer array. Accepts a count (default 0) with optional fill value (default 0), or a single 1-based Lua sequence table (contiguous, no holes or extra keys). Counts must be non-negative integers; out-of-range or non-integer element values raise errors.
 ---@overload fun(count?: integer, value?: integer): lovex.array.IntArray
----@param values integer[]
----@return lovex.array.IntArray
+---@param values integer[] Contiguous 1-based sequence of 32-bit integers.
+---@return lovex.array.IntArray array New array; constructor table lovex.array.newIntArray is also callable.
 function lovex.array.newIntArray(values) end
 
----Creates a signed 64-bit integer array from a count and optional fill, or copies a Lua sequence.
+---Creates a signed 64-bit integer array. Accepts a count (default 0) with optional fill (default 0), or a single contiguous 1-based Lua sequence. Counts must be non-negative integers; non-integer values raise errors.
 ---@overload fun(count?: integer, value?: integer): lovex.array.Int64Array
----@param values integer[]
----@return lovex.array.Int64Array
+---@param values integer[] Contiguous 1-based sequence of 64-bit integers.
+---@return lovex.array.Int64Array array New array; constructor table lovex.array.newInt64Array is also callable.
 function lovex.array.newInt64Array(values) end
 
----Creates a double-precision float array from a count and optional fill, or copies a Lua sequence.
+---Creates a double-precision float array. Accepts a count (default 0) with optional fill (default 0.0), or a single contiguous 1-based Lua sequence. Counts must be non-negative integers; non-number values raise errors.
 ---@overload fun(count?: integer, value?: number): lovex.array.Float64Array
----@param values number[]
----@return lovex.array.Float64Array
+---@param values number[] Contiguous 1-based sequence of finite numbers.
+---@return lovex.array.Float64Array array New array; constructor table lovex.array.newFloat64Array is also callable.
 function lovex.array.newFloat64Array(values) end
 
----Creates a bit-packed boolean array from a count and optional fill, or copies a Lua sequence.
+---Creates a bit-packed boolean array. Accepts a count (default 0) with optional fill (default false), or a single contiguous 1-based Lua sequence. Counts must be non-negative integers; non-boolean values raise errors.
 ---@overload fun(count?: integer, value?: boolean): lovex.array.BoolArray
----@param values boolean[]
----@return lovex.array.BoolArray
+---@param values boolean[] Contiguous 1-based boolean sequence.
+---@return lovex.array.BoolArray array New array; constructor table lovex.array.newBoolArray is also callable.
 function lovex.array.newBoolArray(values) end
 
----Creates a contiguous Vec2 array from a count and optional fill, or copies a Lua sequence.
+---Creates a contiguous Vec2 array. Accepts a count (default 0) with optional lovex.math.Vec2 fill (default zero vector), or a single contiguous 1-based Lua sequence of Vec2 values. Counts must be non-negative integers; invalid elements raise errors.
 ---@overload fun(count?: integer, fill?: lovex.math.Vec2): lovex.array.Vec2Array
----@param values lovex.math.Vec2[]
----@return lovex.array.Vec2Array
+---@param values lovex.math.Vec2[] Contiguous 1-based sequence of Vec2 values.
+---@return lovex.array.Vec2Array array New array; constructor table lovex.array.newVec2Array is also callable.
 function lovex.array.newVec2Array(values) end
 
----Creates a contiguous Vec3 array from a count and optional fill, or copies a Lua sequence.
+---Creates a contiguous Vec3 array. Accepts a count (default 0) with optional lovex.math.Vec3 fill (default zero vector), or a single contiguous 1-based Lua sequence of Vec3 values. Counts must be non-negative integers; invalid elements raise errors.
 ---@overload fun(count?: integer, fill?: lovex.math.Vec3): lovex.array.Vec3Array
----@param values lovex.math.Vec3[]
----@return lovex.array.Vec3Array
+---@param values lovex.math.Vec3[] Contiguous 1-based sequence of Vec3 values.
+---@return lovex.array.Vec3Array array New array; constructor table lovex.array.newVec3Array is also callable.
 function lovex.array.newVec3Array(values) end
 
----Creates a contiguous Vec4 array from a count and optional fill, or copies a Lua sequence.
+---Creates a contiguous Vec4 array. Accepts a count (default 0) with optional lovex.math.Vec4 fill (default zero vector), or a single contiguous 1-based Lua sequence of Vec4 values. Counts must be non-negative integers; invalid elements raise errors.
 ---@overload fun(count?: integer, fill?: lovex.math.Vec4): lovex.array.Vec4Array
----@param values lovex.math.Vec4[]
----@return lovex.array.Vec4Array
+---@param values lovex.math.Vec4[] Contiguous 1-based sequence of Vec4 values.
+---@return lovex.array.Vec4Array array New array; constructor table lovex.array.newVec4Array is also callable.
 function lovex.array.newVec4Array(values) end
 
 -- lovex.json ----------------------------------------------------------------------------
 
+---Singleton sentinel returned for JSON null and encoded back as null. It stringifies as "null"; no constructor is exposed.
 ---@class lovex.json.JsonNull
 local LovexJsonNull = {}
 
+---Options for lovex.json.encode/read/write. Options must be a table when provided; unknown keys raise errors and each known field is type/range checked.
 ---@class lovex.json.EncodeOptions
 ---@field pretty? boolean Multi-line output. Default false.
----@field indent? integer Spaces per level when pretty; 0..32. Default 2.
+---@field indent? integer Spaces per nesting level when pretty; integer in 0..32. Default 2.
 ---@field sortKeys? boolean Sort object keys by byte order for deterministic output. Default true.
 
 ---Strict JSON encoding and decoding for Lua values and love.filesystem files.
 ---@class lovex.json
 lovex.json = {}
 
----Singleton sentinel returned for JSON null and encoded back as null.
+---Singleton sentinel returned for JSON null and encoded back as null. Compare with `==` or test `value == lovex.json.null`; it is never nil.
 ---@type lovex.json.JsonNull
 lovex.json.null = nil
 
----Encodes a Lua value as JSON.
----@param value any
----@param options? lovex.json.EncodeOptions
----@return string
+---Encodes a Lua value as JSON. Supported values: nil, booleans, integers, finite numbers (non-finite raises), valid UTF-8 strings, JsonNull, and tables. Arrays must have contiguous integer keys 1..n with no holes or mixing of string keys; object keys must be strings and valid UTF-8; empty tables encode as `{}` unless marked with json.array (or are empty decoded arrays) to encode as `[]`. Cyclic tables, unsupported types, invalid UTF-8, and nesting deeper than 512 raise errors. Options are validated: unknown keys raise.
+---@param value any Value to encode.
+---@param options? lovex.json.EncodeOptions Formatting options.
+---@return string json Encoded JSON text.
 function lovex.json.encode(value, options) end
 
----Decodes JSON text into Lua values. JSON null becomes lovex.json.null.
----@param text string
----@return any
+---Decodes JSON text into Lua values. JSON null becomes the singleton lovex.json.null; JSON arrays become 1-based arrays (empty arrays are marked so re-encoding keeps `[]`); objects become string-keyed tables. Invalid UTF-8/JSON raises an error with line and column; nesting deeper than 512 raises an error.
+---@param text string JSON text to decode.
+---@return any value Decoded Lua value.
 function lovex.json.decode(text) end
 
----Reads and decodes a JSON file through love.filesystem.
----@param path string
----@return any
+---Reads and decodes a JSON file through love.filesystem. Raises if the filesystem module is unavailable, the file cannot be opened, or the JSON is invalid.
+---@param path string File path in love.filesystem.
+---@return any value Decoded Lua value.
 function lovex.json.read(path) end
 
----Encodes and writes a JSON file through love.filesystem; returns true on success.
----@param path string
----@param value any
----@param options? lovex.json.EncodeOptions
----@return boolean
+---Encodes a Lua value and writes a JSON file through love.filesystem; raises on unavailable filesystem, encode errors, or write failure and returns true when written. Options are validated like encode.
+---@param path string Destination path in love.filesystem.
+---@param value any Value to encode.
+---@param options? lovex.json.EncodeOptions Formatting options.
+---@return boolean success True when the write call completes.
 function lovex.json.write(path, value, options) end
 
----Marks a table as a JSON array, primarily to encode an empty table as [].
----@param t? table
----@return table marked
+---Marks a table as a JSON array, primarily to encode an empty table as [] and to preserve empty decoded arrays. Returns the same table (a new empty table when t is omitted); raises if t is provided and not a table. Markers use weak keys and do not add fields to t.
+---@param t? table Table to mark as an array; omit/nil to create an empty marked array.
+---@return table marked The same table (or a new empty table).
 function lovex.json.array(t) end
 
----Marks a table as a JSON object.
----@param t? table
----@return table marked
+---Marks a table as a JSON object (the default for empty tables), returning the same table (a new empty table when t is omitted). Raises if t is provided and not a table.
+---@param t? table Table to mark as an object; omit/nil to create a new empty table.
+---@return table marked The same table (or a new empty table).
 function lovex.json.object(t) end
 
 -- lovex.gui ---------------------------------------------------------------------------
 
+---Supported simple-form control names. Each accepts only its listed options (plus `value` where applicable); unknown options raise errors.
 ---@alias lovex.gui.ControlName "checkbox"|"slider"|"sliderInt"|"drag"|"inputInt"|"inputFloat"|"inputText"|"inputTextMultiline"|"combo"
 
+---Table of current control values returned by gui:form, keyed by variable name. Value types follow the control: boolean for checkbox, number for slider/drag/inputFloat, integer for sliderInt/inputInt/combo, string for inputText/inputTextMultiline.
 ---@alias lovex.gui.Values table<string, boolean|number|integer|string>
 
----Options for a grouped simple GUI control spec { controlName, ... }.
+---Options for a grouped simple GUI control spec { controlName, ... }. The spec table has exactly one array entry (the control name) plus named options; unknown named options or invalid values raise errors. slider/sliderInt/drag require min and max (min < max); drag requires speed (> 0); combo requires a non-empty items array (strings), and its value must be an integer in 1..#items. Initial value fallback defaults by control: checkbox false, slider/drag min, sliderInt min, inputInt 0, inputFloat 0, inputText/inputTextMultiline "", combo 1.
 ---@class lovex.gui.ControlSpec
----@field [1] string Control name from lovex.gui.ControlName.
----@field value? boolean|number|string Initial value fallback for the control.
----@field min? number Minimum value for slider, sliderInt or drag.
----@field max? number Maximum value for slider, sliderInt or drag.
----@field speed? number Drag speed for drag; must be greater than zero.
+---@field [1] lovex.gui.ControlName Control name.
+---@field value? boolean|number|integer|string Initial value fallback, typed per control.
+---@field min? number Minimum value for slider, sliderInt or drag (required).
+---@field max? number Maximum value for slider, sliderInt or drag (required, greater than min).
+---@field speed? number Drag speed for drag; must be greater than zero (required for drag).
 ---@field step? number Step for inputInt (integer) or inputFloat (number).
 ---@field fastStep? integer Fast step for inputInt.
----@field format? string Display format for slider, sliderInt, drag or inputFloat.
+---@field format? string Display format for slider, sliderInt, drag or inputFloat; inputFloat defaults to "%.3f".
 ---@field width? number Width for inputTextMultiline.
----@field height? number Height for inputTextMultiline, or popup height for combo.
----@field items? string[] Non-empty choices for combo (1-based).
+---@field height? number Height for inputTextMultiline, or popup height (integer) for combo.
+---@field items? string[] Non-empty string choices for combo (required, 1-based).
 
 ---Static text row: label on the left, text on the right.
 ---@class lovex.gui.SimpleTextRow
 ---@field [1] string Label.
 ---@field [2] string Static text.
 
----Control row: label on the left, control on the right.
+---Control row: label on the left, control on the right. Variable names must be unique within a form.
 ---@class lovex.gui.SimpleControlRow
 ---@field [1] string Label.
 ---@field [2] string|lovex.gui.ControlSpec Control name shorthand or grouped control spec.
----@field [3] string Unique variable name in the returned values table.
+---@field [3] string Unique non-empty variable name in the returned values table.
 
 ---Opaque separator row marker returned by lovex.gui.simple.separator().
 ---@class lovex.gui.simple.SeparatorRow
@@ -20469,30 +20645,30 @@ function lovex.json.object(t) end
 ---A row for gui:form(t): a bare string, { label, text }, { label, controlSpec, varName }, or a separator marker.
 ---@alias lovex.gui.SimpleItem string|lovex.gui.SimpleTextRow|lovex.gui.SimpleControlRow|lovex.gui.simple.SeparatorRow
 
----Options for lovex.gui.simple.new. Same defaults as lovex.gui.imgui.new.
+---Options for lovex.gui.simple.new. Same defaults as lovex.gui.imgui.new. Unknown keys and invalid values raise errors.
 ---@class lovex.gui.simple.Settings
----@field font? string Optional TrueType/OpenType font path in love.filesystem.
----@field fontSize? number Logical font size; positive and finite. Default 16.
+---@field font? string Optional TrueType/OpenType font path in love.filesystem. Default uses ImGui's built-in font.
+---@field fontSize? number Logical font size; positive finite. Default 16.
 ---@field theme? lovex.gui.imgui.Theme Built-in theme. Default "dark".
 ---@field input? boolean Install the context's own raw SDL input watcher. Default true.
 
----Options for gui:form. Position, size and collapsed state are applied once when the window is first created.
+---Options for gui:form. Unknown keys and invalid values raise errors. Position, size and collapsed state are applied once when the window is first created (ImGuiCond_Once); `open` is tracked across frames when supplied.
 ---@class lovex.gui.simple.FormSettings
----@field id? string Form and value-store identity. Default "default". Non-empty and unique in one frame.
+---@field id? string Form and value-store identity. Default "default". Non-empty and unique among forms submitted in one frame.
 ---@field title? string Window title. Default "Simple". The internal ImGui ID includes id.
----@field x? number Initial window x position.
----@field y? number Initial window y position.
----@field width? number Initial window width.
----@field height? number Initial window height.
+---@field x? number Initial window x position (finite).
+---@field y? number Initial window y position (finite).
+---@field width? number Initial window width (finite).
+---@field height? number Initial window height (finite).
 ---@field collapsed? boolean Initial collapsed state.
----@field open? boolean Show a close button and use its current state across frames.
----@field values? lovex.gui.Values Read-only current values for this call; overrides stored values and is not mutated.
+---@field open? boolean Show a close button and track its current state across frames.
+---@field values? lovex.gui.Values Read-only current values for this call; overrides stored values and is not mutated. Missing/invalid typed entries fall back to stored/default values.
 
 ---Self-contained declarative forms owning a native Dear ImGui context, input watcher and windows. Instances are tracked natively and updated/rendered by lovex.gui.update and lovex.gui.render. Create with lovex.gui.simple.new.
 ---@class lovex.gui.simple.Gui
 local LovexSimpleGui = {}
 
----Submits one form window and returns a fresh table of current values keyed by variable name. Requires an active frame from lovex.gui.update. Duplicate form ids in the same frame error.
+---Submits one form window and returns a fresh table of current values keyed by variable name. Requires an active frame from lovex.gui.update. Duplicate form ids in the same frame, row type errors, duplicate variable names, control option errors, and type errors raise. The returned values table is new each call and does not mutate the settings.values table.
 ---@param t lovex.gui.SimpleItem[] List of text, static, separator and control rows.
 ---@param settings? lovex.gui.simple.FormSettings Form window and value settings.
 ---@return lovex.gui.Values values Current values for every control row in t.
@@ -20502,24 +20678,24 @@ function LovexSimpleGui:form(t, settings) end
 ---@class lovex.gui.simple
 lovex.gui.simple = {}
 
----Creates a simple GUI object owning a native Dear ImGui context. The instance is tracked and updated/rendered by lovex.gui.update and lovex.gui.render. Requires love.graphics and love.image (and love.filesystem for a custom font).
+---Creates a simple GUI object owning a native Dear ImGui context. The instance is tracked and updated/rendered by lovex.gui.update and lovex.gui.render. Requires love.graphics and love.image (and love.filesystem for a custom font). Settings must be a table when provided; unknown keys and invalid values raise errors.
 ---@param settings? lovex.gui.simple.Settings Context settings.
----@return lovex.gui.simple.Gui
+---@return lovex.gui.simple.Gui gui New simple GUI instance.
 function lovex.gui.simple.new(settings) end
 
----Returns a marker row that draws a full-width horizontal separator in gui:form.
----@return lovex.gui.simple.SeparatorRow
+---Returns a marker row that draws a full-width horizontal separator in gui:form. The marker is an opaque sentinel (not a regular Lua string/table row).
+---@return lovex.gui.simple.SeparatorRow separator Separator row marker.
 function lovex.gui.simple.separator() end
 
 ---Native GUI helpers: self-contained declarative forms and opt-in Dear ImGui contexts.
 ---@class lovex.gui
 lovex.gui = {}
 
----Begins frames and processes input for every live simple GUI instance. Call in love.update before form submission. dt defaults to 1/60 and must be positive and finite.
+---Begins frames and processes input for every live simple GUI instance. Call in love.update before form submission. dt defaults to 1/60 and must be positive and finite; raises if a frame is already active for any tracked instance.
 ---@param dt? number Positive finite frame delta. Default 1/60.
 function lovex.gui.update(dt) end
 
----Ends active frames and draws all submitted simple GUI windows to the root canvas. Call in love.draw after game content; performs no frame start or input processing.
+---Ends active frames and draws all submitted simple GUI windows to the root canvas. Call in love.draw after game content; performs no frame start or input processing. Raises when called with no active frame begun by lovex.gui.update.
 function lovex.gui.render() end
 
 -- lovex.gui.imgui -----------------------------------------------------------------------
@@ -20574,14 +20750,14 @@ function lovex.gui.render() end
 ---@field a? number Alpha component. Default 1.
 ---@field [integer] number Positional red, green, blue, alpha components.
 
----Options for lovex.gui.imgui.new.
+---Options for lovex.gui.imgui.new. Settings must be a table when provided; unknown keys are ignored, but invalid known values raise errors.
 ---@class lovex.gui.imgui.ContextSettings
 ---@field font? string Optional TrueType/OpenType font path in love.filesystem. Default uses ImGui's built-in font.
 ---@field fontSize? number Logical font size; positive and finite. Default 16.
 ---@field theme? lovex.gui.imgui.Theme Built-in theme. Default "dark".
 ---@field input? boolean Install the context's own raw SDL input watcher. Default true.
 
----Options for beginWindow. Position, size and collapsed state are applied once when the window is first created, unless always is true.
+---Options for beginWindow. Position, size and collapsed state are applied once when the window is first created, unless always is true. Boolean flags default false; unknown keys are ignored, known values are type-checked (finite numbers/booleans).
 ---@class lovex.gui.imgui.WindowOptions
 ---@field x? number Initial window x position.
 ---@field y? number Initial window y position.
@@ -20601,7 +20777,7 @@ function lovex.gui.render() end
 ---@field alwaysVerticalScrollbar? boolean Always show the vertical scrollbar.
 ---@field horizontalScrollbar? boolean Allow a horizontal scrollbar.
 
----Options for beginChild.
+---Options for beginChild. Boolean flags default false; unknown keys are ignored, known values are type-checked.
 ---@class lovex.gui.imgui.ChildOptions
 ---@field border? boolean Draw an outer border and padding.
 ---@field frameStyle? boolean Style the child like a framed widget.
@@ -20619,7 +20795,7 @@ function lovex.gui.render() end
 ---@class lovex.gui.imgui.CollapsingHeaderOptions
 ---@field defaultOpen? boolean Start open the first time the header is shown. Default false.
 
----Options for plotLines and plotHistogram.
+---Options for plotLines and plotHistogram. Plot values must be a non-empty contiguous array of finite numbers or an error is raised; options must be a table when provided, with finite numeric bounds/size and string overlay.
 ---@class lovex.gui.imgui.PlotOptions
 ---@field scaleMin? number Minimum value on the plot scale; omit for auto-scale.
 ---@field scaleMax? number Maximum value on the plot scale; omit for auto-scale.
@@ -20627,35 +20803,35 @@ function lovex.gui.render() end
 ---@field height? number Plot height in screen units; default 0 uses the standard row height.
 ---@field overlay? string Optional text drawn over the plot.
 
----Options for colorEdit.
+---Options for colorEdit. Unknown keys are ignored; booleans are type-checked and width must be a positive finite number.
 ---@class lovex.gui.imgui.ColorEditOptions
 ---@field alpha? boolean Show the alpha component and picker alpha bar. Default true.
 ---@field inputs? boolean Show inline component fields beside the swatch. Default true.
 ---@field picker? boolean Enable the built-in picker popup. Default true.
 ---@field width? number Item width in screen units; must be positive and finite. Omit for the default width.
 
----An independent Dear ImGui context rendered in root screen space. Create with lovex.gui.imgui.new.
+---An independent Dear ImGui context rendered in root screen space. Create with lovex.gui.imgui.new. Widget methods must be called between beginFrame and render and type/range errors are raised for invalid arguments. Mouse and keyboard claims automatically suppress game input in lovex.input.
 ---@class lovex.gui.imgui.Context
 local LovexImGuiContext = {}
 
----Starts an ImGui frame and drains the context's own raw input queue. dt defaults to 1/60.
+---Starts an ImGui frame and drains the context's own raw input queue. Raises if a frame is already active or dt is not a positive finite number. dt defaults to 1/60.
 ---@param dt? number Frame delta in seconds; must be positive and finite. Default 1/60.
 function LovexImGuiContext:beginFrame(dt) end
 
----Ends the ImGui frame and draws the accumulated UI to the root canvas in screen space.
+---Ends the ImGui frame and draws the accumulated UI to the root canvas in screen space. Raises when no frame is active.
 function LovexImGuiContext:render() end
 
 ---Returns whether beginFrame has started a frame without a matching render.
----@return boolean
+---@return boolean True when beginFrame started a frame without render.
 function LovexImGuiContext:isFrameActive() end
 
 ---Enables or disables the context's own raw SDL input watcher and clears its input-priority claims when disabled. Returns self.
----@param enabled boolean
+---@param enabled boolean True to enable the raw SDL input watcher, false to disable and clear claims.
 ---@return lovex.gui.imgui.Context self
 function LovexImGuiContext:setInputEnabled(enabled) end
 
 ---Returns whether the context's raw input watcher is installed.
----@return boolean
+---@return boolean True when the raw input watcher is installed.
 function LovexImGuiContext:isInputEnabled() end
 
 ---Returns the cached root display width and height in screen units.
@@ -20663,25 +20839,25 @@ function LovexImGuiContext:isInputEnabled() end
 ---@return number height
 function LovexImGuiContext:getDisplaySize() end
 
----Starts a window; always pair with endWindow even when visible is false. Returns whether the window is visible and its current open state.
+---Starts a window; always pair with endWindow even when visible is false. Returns whether the window is visible and its current open state (true when `open` is not supplied). Raises when called outside an active frame or when options are not a table.
 ---@param title string Window title and ImGui identifier.
----@param options? lovex.gui.imgui.WindowOptions
+---@param options? lovex.gui.imgui.WindowOptions Window options table.
 ---@return boolean visible
 ---@return boolean open
 function LovexImGuiContext:beginWindow(title, options) end
 
----Closes the current window or child block opened by beginWindow.
+---Closes the current window opened by beginWindow. Must be paired with beginWindow even when visible is false.
 function LovexImGuiContext:endWindow() end
 
----Starts a child region; always pair with endChild even when visible is false.
+---Starts a child region; always pair with endChild even when visible is false. Width/height must be finite numbers when supplied; default 0 uses the available size.
 ---@param id string Child identifier.
----@param width? number Width in screen units; default 0 uses the available width.
----@param height? number Height in screen units; default 0 uses the available height.
----@param options? lovex.gui.imgui.ChildOptions
+---@param width? number Width in screen units; finite. Default 0 uses available width.
+---@param height? number Height in screen units; finite. Default 0 uses available height.
+---@param options? lovex.gui.imgui.ChildOptions Child options table.
 ---@return boolean visible
 function LovexImGuiContext:beginChild(id, width, height, options) end
 
----Closes the current child region.
+---Closes the current child region opened by beginChild. Must be paired with beginChild even when visible is false.
 function LovexImGuiContext:endChild() end
 
 ---Locks a horizontal layout group open; pair with endGroup.
@@ -20691,39 +20867,39 @@ function LovexImGuiContext:beginGroup() end
 function LovexImGuiContext:endGroup() end
 
 ---Disables or enables subsequent widgets; disabled defaults to true.
----@param disabled? boolean
+---@param disabled? boolean True to disable subsequent widgets; default true.
 function LovexImGuiContext:beginDisabled(disabled) end
 
 ---Ends the current disabled scope.
 function LovexImGuiContext:endDisabled() end
 
 ---Draws unformatted text; percent signs are literal.
----@param text string
+---@param text string Unformatted display text (percent signs are literal).
 function LovexImGuiContext:text(text) end
 
 ---Draws text wrapped at the window edge.
----@param text string
+---@param text string Text to wrap at the window edge.
 function LovexImGuiContext:textWrapped(text) end
 
 ---Draws colored text.
----@param color lovex.gui.imgui.Color
----@param text string
+---@param color lovex.gui.imgui.Color RGBA color table.
+---@param text string Display text.
 function LovexImGuiContext:textColored(color, text) end
 
 ---Draws a label followed by a value.
----@param label string
----@param text string
+---@param label string Label text.
+---@param text string Value text.
 function LovexImGuiContext:labelText(label, text) end
 
 ---Draws a bulleted text item.
----@param text string
+---@param text string Bullet item text.
 function LovexImGuiContext:bulletText(text) end
 
 ---Draws a horizontal divider.
 function LovexImGuiContext:separator() end
 
 ---Draws a horizontal divider with a title.
----@param text string
+---@param text string Divider title text.
 function LovexImGuiContext:separatorText(text) end
 
 ---Adds vertical spacing.
@@ -20738,8 +20914,8 @@ function LovexImGuiContext:newLine() end
 function LovexImGuiContext:sameLine(offset, spacing) end
 
 ---Reserves non-interactive layout space.
----@param width number
----@param height number
+---@param width number Reserved width in screen units.
+---@param height number Reserved height in screen units.
 function LovexImGuiContext:dummy(width, height) end
 
 ---Indents subsequent content.
@@ -20754,11 +20930,11 @@ function LovexImGuiContext:unindent(amount) end
 function LovexImGuiContext:alignTextToFramePadding() end
 
 ---Sets the width of the next item.
----@param width number
+---@param width number Width in screen units.
 function LovexImGuiContext:setNextItemWidth(width) end
 
 ---Pushes a default item width.
----@param width number
+---@param width number Width in screen units.
 function LovexImGuiContext:pushItemWidth(width) end
 
 ---Pops the most recent default item width.
@@ -20771,93 +20947,93 @@ function LovexImGuiContext:pushTextWrapPos(position) end
 ---Pops the most recent text wrapping position.
 function LovexImGuiContext:popTextWrapPos() end
 
----Pushes a style color override.
----@param name lovex.gui.imgui.StyleColor
----@param color lovex.gui.imgui.Color
+---Pushes a style color override. Raises for an unknown style color name or invalid color table.
+---@param name lovex.gui.imgui.StyleColor Style color slot name.
+---@param color lovex.gui.imgui.Color RGBA color table.
 function LovexImGuiContext:pushStyleColor(name, color) end
 
----Pops one or more style color overrides.
----@param count? integer Default 1.
+---Pops one or more style color overrides. count must be a positive integer when supplied (raises otherwise).
+---@param count? integer Number of overrides to pop. Default 1.
 function LovexImGuiContext:popStyleColor(count) end
 
----Edits an RGBA color with a swatch and built-in picker popup. Returns whether the color changed and a fresh color table.
+---Edits an RGBA color with a swatch and built-in picker popup. Color components may be named (r/g/b/a) or positional; missing components default to 0,0,0,1 and finite numbers are required. Returns whether the color changed and a fresh color table.
 ---@param label string Widget label and ImGui identifier.
 ---@param color lovex.gui.imgui.Color Initial color.
----@param options? lovex.gui.imgui.ColorEditOptions
+---@param options? lovex.gui.imgui.ColorEditOptions Color edit options table.
 ---@return boolean changed
 ---@return lovex.gui.imgui.Color color
 function LovexImGuiContext:colorEdit(label, color, options) end
 
 ---Shows a tooltip for the preceding item.
----@param text string
+---@param text string Tooltip text.
 function LovexImGuiContext:setTooltip(text) end
 
----Draws a button; returns true when clicked.
----@param label string
----@param width? number Default 0 fits the label.
----@param height? number Default 0 fits the text.
----@return boolean
+---Draws a button; returns true when clicked. Width/height must be finite numbers when supplied.
+---@param label string Button label and ImGui identifier.
+---@param width? number Finite width in screen units. Default 0 fits the label.
+---@param height? number Finite height in screen units. Default 0 fits the text.
+---@return boolean True when clicked.
 function LovexImGuiContext:button(label, width, height) end
 
 ---Draws a compact button; returns true when clicked.
----@param label string
----@return boolean
+---@param label string Button label and ImGui identifier.
+---@return boolean True when clicked.
 function LovexImGuiContext:smallButton(label) end
 
----Draws an invisible clickable region; returns true when clicked.
----@param id string
----@param width number
----@param height number
----@return boolean
+---Draws an invisible clickable region; returns true when clicked. Width and height must be finite numbers.
+---@param id string Region identifier.
+---@param width number Finite width in screen units.
+---@param height number Finite height in screen units.
+---@return boolean True when clicked.
 function LovexImGuiContext:invisibleButton(id, width, height) end
 
 ---Draws a checkbox; returns whether the value changed and the current value.
----@param label string
----@param value boolean
+---@param label string Widget label and ImGui identifier.
+---@param value boolean Current boolean value.
 ---@return boolean changed
 ---@return boolean value
 function LovexImGuiContext:checkbox(label, value) end
 
 ---Draws a radio button; returns true when clicked.
----@param label string
----@param active boolean
----@return boolean
+---@param label string Radio button label and ImGui identifier.
+---@param active boolean Whether this radio is selected.
+---@return boolean True when clicked.
 function LovexImGuiContext:radioButton(label, active) end
 
----Draws a float slider; min must be less than max. Returns whether the value changed and the current value.
----@param label string
----@param value number
----@param min number
----@param max number
+---Draws a float slider; value/min/max must be finite numbers and min must be less than max (raises otherwise). Returns whether the value changed and the current value.
+---@param label string Widget label and ImGui identifier.
+---@param value number Current value.
+---@param min number Minimum value.
+---@param max number Maximum value.
 ---@param format? string Default "%.3f".
 ---@return boolean changed
 ---@return number value
 function LovexImGuiContext:slider(label, value, min, max, format) end
 
----Draws an integer slider; min must be less than max. Returns whether the value changed and the current value.
----@param label string
----@param value integer
----@param min integer
----@param max integer
+---Draws an integer slider; value/min/max must be 32-bit integers and min must be less than max (raises otherwise). Returns whether the value changed and the current value.
+---@param label string Widget label and ImGui identifier.
+---@param value integer Current value.
+---@param min integer Minimum value.
+---@param max integer Maximum value.
 ---@param format? string Default "%d".
 ---@return boolean changed
 ---@return integer value
 function LovexImGuiContext:sliderInt(label, value, min, max, format) end
 
----Draws a float drag control; min must be less than max. Returns whether the value changed and the current value.
----@param label string
----@param value number
+---Draws a float drag control; value/speed/min/max must be finite numbers and min must be less than max (raises otherwise). Returns whether the value changed and the current value.
+---@param label string Widget label and ImGui identifier.
+---@param value number Initial value.
 ---@param speed number Drag speed per input step.
----@param min number
----@param max number
+---@param min number Minimum value.
+---@param max number Maximum value.
 ---@param format? string Default "%.3f".
 ---@return boolean changed
 ---@return number value
 function LovexImGuiContext:drag(label, value, speed, min, max, format) end
 
 ---Draws an integer input field; returns whether the value changed and the current value.
----@param label string
----@param value integer
+---@param label string Widget label and ImGui identifier.
+---@param value integer Current value.
 ---@param step? integer Default 1.
 ---@param fastStep? integer Default 100.
 ---@return boolean changed
@@ -20865,8 +21041,8 @@ function LovexImGuiContext:drag(label, value, speed, min, max, format) end
 function LovexImGuiContext:inputInt(label, value, step, fastStep) end
 
 ---Draws a float input field; returns whether the value changed and the current value.
----@param label string
----@param value number
+---@param label string Widget label and ImGui identifier.
+---@param value number Current value.
 ---@param step? number Default 0.
 ---@param format? string Default "%.3f".
 ---@return boolean changed
@@ -20874,15 +21050,15 @@ function LovexImGuiContext:inputInt(label, value, step, fastStep) end
 function LovexImGuiContext:inputFloat(label, value, step, format) end
 
 ---Draws a single-line text field; the string can grow. Returns whether the text changed and the current value.
----@param label string
----@param value string
+---@param label string Widget label and ImGui identifier.
+---@param value string Current string value.
 ---@return boolean changed
 ---@return string value
 function LovexImGuiContext:inputText(label, value) end
 
 ---Draws a multi-line text field; the string can grow. Returns whether the text changed and the current value.
----@param label string
----@param value string
+---@param label string Widget label and ImGui identifier.
+---@param value string Current string value.
 ---@param width? number Default 0 uses the available width.
 ---@param height? number Default 0 fits the content.
 ---@param readOnly? boolean Disable editing (default false).
@@ -20890,36 +21066,36 @@ function LovexImGuiContext:inputText(label, value) end
 ---@return string value
 function LovexImGuiContext:inputTextMultiline(label, value, width, height, readOnly) end
 
----Draws a dropdown combo with 1-based indices; current must be within 1..#items. Returns whether the selection changed and the current 1-based index.
----@param label string
----@param current integer
----@param items string[]
+---Draws a dropdown combo with 1-based indices; items must be a non-empty array of strings and current must be an integer within 1..#items, otherwise an error is raised. Returns whether the selection changed and the current 1-based index.
+---@param label string Widget label and ImGui identifier.
+---@param current integer Current 1-based item index.
+---@param items string[] Non-empty string array of choices.
 ---@param height? integer Maximum visible rows; default -1 uses ImGui's default.
 ---@return boolean changed
 ---@return integer current
 function LovexImGuiContext:combo(label, current, items, height) end
 
 ---Draws a selectable row; returns true when clicked.
----@param label string
+---@param label string Selectable row label and ImGui identifier.
 ---@param selected? boolean Default false.
----@return boolean
+---@return boolean True when clicked.
 function LovexImGuiContext:selectable(label, selected) end
 
----Draws a progress bar. A fraction outside 0..1 is clamped by ImGui.
----@param fraction number
----@param width? number Default fills the available row width.
----@param height? number Default 0 uses the standard row height.
+---Draws a progress bar. A fraction outside 0..1 is clamped by ImGui. Width/height must be finite numbers when supplied.
+---@param fraction number Progress fraction.
+---@param width? number Finite width in screen units. Default fills the available row width.
+---@param height? number Finite height in screen units. Default 0 uses the standard row height.
 ---@param overlay? string Optional text drawn over the bar.
 function LovexImGuiContext:progressBar(fraction, width, height, overlay) end
 
 ---Draws a collapsible section header; returns true while open.
----@param label string
----@param options? lovex.gui.imgui.CollapsingHeaderOptions
+---@param label string Header label and ImGui identifier.
+---@param options? lovex.gui.imgui.CollapsingHeaderOptions Header options table.
 ---@return boolean open
 function LovexImGuiContext:collapsingHeader(label, options) end
 
 ---Draws a tree node; returns true when open, in which case call treePop.
----@param label string
+---@param label string Tree node label and ImGui identifier.
 ---@return boolean open
 function LovexImGuiContext:treeNode(label) end
 
@@ -20927,21 +21103,21 @@ function LovexImGuiContext:treeNode(label) end
 function LovexImGuiContext:treePop() end
 
 ---Starts a menu bar in the current window; pair with endMenuBar only when it returns true.
----@return boolean
+---@return boolean True when the menu bar should be drawn and ended.
 function LovexImGuiContext:beginMenuBar() end
 
 ---Closes the current window menu bar.
 function LovexImGuiContext:endMenuBar() end
 
 ---Starts the application main menu bar; pair with endMainMenuBar only when it returns true.
----@return boolean
+---@return boolean True when the main menu bar should be drawn and ended.
 function LovexImGuiContext:beginMainMenuBar() end
 
 ---Closes the application main menu bar.
 function LovexImGuiContext:endMainMenuBar() end
 
 ---Starts a menu; pair with endMenu only when it returns true.
----@param label string
+---@param label string Menu label and ImGui identifier.
 ---@param enabled? boolean Default true.
 ---@return boolean visible
 function LovexImGuiContext:beginMenu(label, enabled) end
@@ -20950,32 +21126,32 @@ function LovexImGuiContext:beginMenu(label, enabled) end
 function LovexImGuiContext:endMenu() end
 
 ---Draws a menu item; returns true when activated.
----@param label string
+---@param label string Menu item label and ImGui identifier.
 ---@param shortcut? string Optional shortcut text to display.
 ---@param selected? boolean Default false.
 ---@param enabled? boolean Default true.
----@return boolean
+---@return boolean True when activated.
 function LovexImGuiContext:menuItem(label, shortcut, selected, enabled) end
 
 ---Draws a line plot from a contiguous 1-based numeric array.
----@param label string
----@param values number[]
----@param options? lovex.gui.imgui.PlotOptions
+---@param label string Plot label and ImGui identifier.
+---@param values number[] Non-empty contiguous finite numeric array.
+---@param options? lovex.gui.imgui.PlotOptions Plot options table.
 function LovexImGuiContext:plotLines(label, values, options) end
 
 ---Draws a histogram from a contiguous 1-based numeric array.
----@param label string
----@param values number[]
----@param options? lovex.gui.imgui.PlotOptions
+---@param label string Plot label and ImGui identifier.
+---@param values number[] Non-empty contiguous finite numeric array.
+---@param options? lovex.gui.imgui.PlotOptions Plot options table.
 function LovexImGuiContext:plotHistogram(label, values, options) end
 
 ---Native Dear ImGui contexts rendered in root screen space with their own raw SDL input. Mouse and keyboard claims automatically suppress game input in lovex.input.
 ---@class lovex.gui.imgui
 lovex.gui.imgui = {}
 
----Creates an independent ImGui context. Requires an active love.graphics module and love.image.
----@param settings? lovex.gui.imgui.ContextSettings
----@return lovex.gui.imgui.Context
+---Creates an independent ImGui context. Requires an active love.graphics module and love.image. Settings must be a table when provided; invalid known values raise errors.
+---@param settings? lovex.gui.imgui.ContextSettings Context settings.
+---@return lovex.gui.imgui.Context context New ImGui context.
 function lovex.gui.imgui.new(settings) end
 
 
@@ -21015,13 +21191,13 @@ function lovex.gui.imgui.new(settings) end
 ---@class lovex.graphics
 lovex.graphics = {}
 
----Draws a ninepatched texture into a destination rectangle using one shared shader and one quad. Uses the current transform, scissor, color and blend mode, and restores the previous shader. Returns nil.
----@param texture love.graphics.Texture
----@param x number
----@param y number
----@param width number
----@param height number
----@param settings? lovex.graphics.NinePatchSettings
+---Draws a ninepatched texture into a destination rectangle using one shared shader and one quad. Uses the current transform, scissor, color and blend mode, and restores the previous shader and graphics state. Requires a created love.graphics module and a texture with non-zero pixel dimensions. Raises for invalid arguments, unknown settings/source/inset fields, non-integer or negative insets, source rectangles outside the texture, or insets whose left+right exceed source width / top+bottom exceed source height. Returns nil.
+---@param texture love.graphics.Texture Source texture.
+---@param x number Destination x (finite).
+---@param y number Destination y (finite).
+---@param width number Destination width (positive finite).
+---@param height number Destination height (positive finite).
+---@param settings? lovex.graphics.NinePatchSettings Optional insets, mode and source rectangle.
 function lovex.graphics.ninepatch(texture, x, y, width, height, settings) end
 
 
@@ -21040,19 +21216,19 @@ function lovex.graphics.ninepatch(texture, x, y, width, height, settings) end
 ---@field height integer Read-only frame height in source pixels.
 local LovexSprite = {}
 
----Draws the sprite using stored defaults merged with sparse draw settings overrides.
----@param settings? lovex.graphics.SpriteDrawSettings
+---Draws the sprite using stored defaults merged with sparse draw settings overrides. Requires a created love.graphics module. Raises for non-table settings, unknown fields, or non-finite/invalid values (center must be Vec2, scale finite number or Vec2).
+---@param settings? lovex.graphics.SpriteDrawSettings Sparse draw overrides; omitted fields use the sprite's stored defaults.
 function LovexSprite:draw(settings) end
 
----Returns the cached LÖVE quad for this source rectangle.
----@return love.graphics.Quad
+---Returns the cached LÖVE quad for this source rectangle (creating or recreating it if graphics changed). Requires a created love.graphics module.
+---@return love.graphics.Quad quad Cached quad owned by the sprite.
 function LovexSprite:getQuad() end
 
----Creates a reusable sprite frame. Copies settings into stored default draw settings; omitted fields use engine defaults.
----@param texture love.graphics.Texture
----@param source? lovex.graphics.SpriteSource
----@param settings? lovex.graphics.SpriteDrawSettings
----@return lovex.graphics.Sprite
+---Creates a reusable sprite frame. Copies settings into stored default draw settings; omitted fields use engine defaults. Requires a created love.graphics module and a texture with positive dimensions. Raises for non-texture input, invalid/unknown source fields, source rectangles outside the texture, or invalid settings.
+---@param texture love.graphics.Texture Source texture.
+---@param source? lovex.graphics.SpriteSource Optional source rectangle; omitted uses the full texture.
+---@param settings? lovex.graphics.SpriteDrawSettings Optional stored default draw settings.
+---@return lovex.graphics.Sprite sprite New sprite frame.
 function lovex.graphics.newSprite(texture, source, settings) end
 
 
@@ -21073,248 +21249,251 @@ function lovex.graphics.newSprite(texture, source, settings) end
 ---@field duration number Positive finite seconds per sequence step, uniform across the clip.
 ---@field loop? boolean Whether draw(t) wraps beyond totalTime; default false.
 
----Stateless animation clip sliced from a texture grid. Fields and methods are read-only.
+---Stateless animation clip sliced from a texture grid. Exposes no readable/writable data fields (unknown field reads return nil); assigning any field raises an error. Methods are read-only.
 ---@class lovex.graphics.Clip
 local LovexClip = {}
 
----Draws the frame for time t using shared defaults plus sparse overrides.
----@param t number Playback time in seconds.
----@param settings? lovex.graphics.SpriteDrawSettings
+---Draws the frame for time t using shared defaults plus sparse overrides. t must be a non-negative finite number (raises otherwise). Without loop, times beyond totalTime clamp to the last frame; with loop, times wrap modulo totalTime. Requires a created love.graphics module.
+---@param t number Non-negative finite playback time in seconds.
+---@param settings? lovex.graphics.SpriteDrawSettings Sparse draw overrides; omitted fields use stored defaults.
 function LovexClip:draw(t, settings) end
 
 ---Returns the total duration (#seq * duration) in seconds.
----@return number totalTime
+---@return number totalTime Total clip duration in seconds.
 function LovexClip:totalTime() end
 
----Creates a stateless clip from a texture, source rectangle, row-major nx * ny grid and optional 1-based seq sequence. Copies settings into shared default draw settings.
----@param spec lovex.graphics.ClipSpec
----@param settings? lovex.graphics.SpriteDrawSettings
----@return lovex.graphics.Clip
+---Creates a stateless clip from a texture, source rectangle, row-major nx * ny grid and optional 1-based seq sequence. Copies settings into shared default draw settings. Requires a created love.graphics module. Raises for missing/invalid spec fields, unknown fields, a non-contiguous/non-1-based seq, values outside 1..nx*ny, a grid outside texture bounds, or invalid settings.
+---@param spec lovex.graphics.ClipSpec Clip specification table.
+---@param settings? lovex.graphics.SpriteDrawSettings Optional stored default draw settings.
+---@return lovex.graphics.Clip clip New animation clip.
 function lovex.graphics.newClip(spec, settings) end
 
 
 -- lovex.post --------------------------------------------------------------------------
 
----Shader effect in a lovex.post chain. Holds its compiled shader(s), parameters and enabled flag. Parameters are read and written as fields on the effect (for example effect.strength = 0.5); unknown fields error on write.
+---Shader effect in a lovex.post chain. Holds its compiled shader(s), parameters and enabled flag. Parameters are read and written as fields on the effect (for example effect.strength = 0.5). Built-in parameter values are range/finiteness validated on write (invalid values raise errors); unknown field reads return nil, unknown field writes raise errors, `name` is read-only, and `enabled` must be a boolean.
 ---@class lovex.post.Effect
 ---@field name string Read-only effect name.
----@field enabled boolean Whether the chain applies this effect. Default true.
+---@field enabled boolean Whether the chain applies this effect. Must be boolean on write. Default true.
 
----Parameters for the glow effect.
+---Parameters for the glow effect (multi-pass: luminance threshold, separable Gaussian blur, additive combine). Invalid values raise errors on write.
 ---@class lovex.post.GlowEffect: lovex.post.Effect
 ---@field minLuma number Luminance threshold in 0..1. Default 0.7.
----@field strength number Gaussian blur sigma in output pixels, >= 0. Default 1.
+---@field strength number Gaussian blur sigma in output pixels (>= 0, finite). Default 1.
 
----Parameters for the chromaSep effect.
+---Parameters for the chromaSep effect. Invalid values raise errors on write.
 ---@class lovex.post.ChromaSepEffect: lovex.post.Effect
----@field angle number Separation direction in radians. Default 0.
----@field radius number Separation radius in output pixels, >= 0. Default 0.3.
+---@field angle number Finite separation direction in radians. Default 0.
+---@field radius number Separation radius in output pixels (>= 0, finite). Default 0.3.
 
----Parameters for the scanlines effect.
+---Parameters for the scanlines effect. Invalid values raise errors on write.
 ---@class lovex.post.ScanlinesEffect: lovex.post.Effect
----@field width number Scanline half-period in output pixels, > 0. Default 2.
----@field phase number Sine phase in radians. Default 0.
----@field thickness number Scanline profile exponent, > 0. Default 0.8.
+---@field width number Scanline half-period in output pixels (> 0, finite). Default 2.
+---@field phase number Finite sine phase in radians. Default 0.
+---@field thickness number Scanline profile exponent (> 0, finite). Default 0.8.
 ---@field opacity number Darkening blend opacity in 0..1. Default 0.3.
----@field color number[] RGB line color with 3 components in 0..1. Default { 0, 0, 0 }.
+---@field color number[] RGB line color array with exactly 3 components each in 0..1. Default { 0, 0, 0 }.
 
----Parameters for the phosphor effect.
+---Parameters for the phosphor effect. Invalid values raise errors on write.
 ---@class lovex.post.PhosphorEffect: lovex.post.Effect
 ---@field strength number RGB triad mask strength in 0..1. Default 0.18.
 
----Parameters for the filmGrain effect.
+---Parameters for the filmGrain effect. Invalid values raise errors on write.
 ---@class lovex.post.FilmGrainEffect: lovex.post.Effect
----@field strength number Additive grain strength, >= 0. Default 0.08.
----@field size number Grain cell size in output pixels, >= 1. Default 1.
----@field seed number Seed value used to vary the grain pattern. Default 0.
+---@field strength number Additive grain strength (>= 0, finite). Default 0.08.
+---@field size number Grain cell size in output pixels (>= 1, finite). Default 1.
+---@field seed number Finite seed value used to vary the grain pattern. Default 0.
 
----Spec for a custom single-pass shader effect.
+---Spec for a custom single-pass shader effect. Spec must be a table; unknown fields raise errors.
 ---@class lovex.post.EffectSpec
 ---@field name string Required non-empty effect name.
----@field shader love.graphics.Shader Required shader with an effect() pixel entry point.
----@field params? table<string, number|number[]> Initial parameter values. Each key must match an active scalar or vec2/vec3/vec4 float uniform in the shader; arrays have 2 to 4 finite numbers. Reserved names: name, enabled.
+---@field shader love.graphics.Shader Required shader with an effect() pixel entry point; must have an active float/vector uniform for every parameter.
+---@field params? table<string, number|number[]> Initial parameter values. Each key must match an active scalar or vec2/vec3/vec4 float uniform in the shader (uniform component count must match); arrays have 2 to 4 finite numbers. Reserved names: name, enabled.
 
----Chain settings.
+---Chain settings. Settings must be a table when provided; unknown fields raise errors.
 ---@class lovex.post.ChainSettings
----@field effects? lovex.post.Effect[] Ordered effects applied to the source.
+---@field effects? lovex.post.Effect[] Optional array (contiguous 1-based) of Effect objects applied in order; invalid entries raise errors.
 ---@field filter? string Owned canvas filter: "nearest" or "linear". Default "nearest".
----@field format? string Owned canvas pixel format name. Default "normal".
----@field clear? number[] Initial source-copy clear color (3 or 4 numbers in 0..1). Default transparent.
+---@field format? string Owned canvas pixel format name from LÖVE. Default "normal".
+---@field clear? number[] Initial source-copy clear color: 3 or 4 finite numbers (alpha defaults to 1). Default transparent {0, 0, 0, 0}.
 
----Options for applying a chain.
+---Options for applying a chain. Unknown keys raise errors; width/height must be positive integers when provided. Output size must not exceed the graphics texture limit (raises otherwise).
 ---@class lovex.post.ApplyOptions
----@field width? integer Positive output width in pixels. Defaults to the source width.
----@field height? integer Positive output height in pixels. Defaults to the source height.
+---@field width? integer Positive output width in pixels (> 0, integer). Defaults to the source pixel width.
+---@field height? integer Positive output height in pixels (> 0, integer). Defaults to the source pixel height.
 
 ---Post-processing effect chain. Owns cached canvases and applies enabled effects in order.
 ---@class lovex.post.Chain
 local LovexPostChain = {}
 
----Applies the chain to a source texture and returns the chain-owned output canvas. The output is valid until the next apply call; caller graphics state is restored.
----@param source love.graphics.Texture
----@param options? lovex.post.ApplyOptions
----@return love.graphics.Texture output
+---Applies the chain to a source texture and returns the chain-owned output canvas. The output is valid until the next apply call; caller graphics state is restored. Requires a created love.graphics module. Raises for non-Texture source, invalid options, unnamed/malformed unknown keys, or oversized output. Disabled effects are skipped.
+---@param source love.graphics.Texture Source texture.
+---@param options? lovex.post.ApplyOptions Optional output size.
+---@return love.graphics.Texture output Chain-owned output canvas.
 function LovexPostChain:apply(source, options) end
 
----Appends an effect to the end of the chain.
----@param effect lovex.post.Effect
+---Appends an effect to the end of the chain and keeps a reference to it. Raises if effect is not a lovex.post.Effect.
+---@param effect lovex.post.Effect Effect to append.
 function LovexPostChain:add(effect) end
 
----Finds the first effect with the given name.
----@param name string
----@return lovex.post.Effect|nil effect
+---Finds the first effect with the given name. Raises if name is not a string.
+---@param name string Effect name to search for.
+---@return lovex.post.Effect|nil effect First matching effect, or nil.
 function LovexPostChain:getEffect(name) end
 
 ---Predefined effect constructors.
 ---@class lovex.post.Effects
 lovex.post.effects = {}
 
----Creates the multi-pass glow effect: luminance threshold, separable Gaussian blur and additive combine.
----@param params? { minLuma?: number, strength?: number }
----@return lovex.post.GlowEffect
+---Creates the multi-pass glow effect: luminance threshold, separable Gaussian blur and additive combine. Requires a created love.graphics module. Params must be a table when provided; unknown keys raise errors; values must satisfy the GlowEffect ranges.
+---@param params? { minLuma?: number, strength?: number } Optional initial parameter values.
+---@return lovex.post.GlowEffect effect New glow effect.
 function lovex.post.effects.glow(params) end
 
----Creates the chromatic separation effect.
----@param params? { angle?: number, radius?: number }
----@return lovex.post.ChromaSepEffect
+---Creates the chromatic separation effect. Requires a created love.graphics module. Params must be a table when provided; unknown keys raise errors; values must satisfy the ChromaSepEffect ranges.
+---@param params? { angle?: number, radius?: number } Optional initial parameter values.
+---@return lovex.post.ChromaSepEffect effect New chroma separation effect.
 function lovex.post.effects.chromaSep(params) end
 
----Creates the scanlines effect.
----@param params? { width?: number, phase?: number, thickness?: number, opacity?: number, color?: number[] }
----@return lovex.post.ScanlinesEffect
+---Creates the scanlines effect. Requires a created love.graphics module. Params must be a table when provided; unknown keys raise errors; `color` must be 3 numbers and values must satisfy ScanlinesEffect ranges.
+---@param params? { width?: number, phase?: number, thickness?: number, opacity?: number, color?: number[] } Optional initial parameter values.
+---@return lovex.post.ScanlinesEffect effect New scanlines effect.
 function lovex.post.effects.scanlines(params) end
 
----Creates the RGB triad phosphor mask effect.
----@param params? { strength?: number }
----@return lovex.post.PhosphorEffect
+---Creates the RGB triad phosphor mask effect. Requires a created love.graphics module. Params must be a table when provided; unknown keys raise errors; values must satisfy PhosphorEffect ranges.
+---@param params? { strength?: number } Optional initial parameter value.
+---@return lovex.post.PhosphorEffect effect New phosphor effect.
 function lovex.post.effects.phosphor(params) end
 
----Creates the seeded additive film grain effect.
----@param params? { strength?: number, size?: number, seed?: number }
----@return lovex.post.FilmGrainEffect
+---Creates the seeded additive film grain effect. Requires a created love.graphics module. Params must be a table when provided; unknown keys raise errors; values must satisfy FilmGrainEffect ranges.
+---@param params? { strength?: number, size?: number, seed?: number } Optional initial parameter values.
+---@return lovex.post.FilmGrainEffect effect New film grain effect.
 function lovex.post.effects.filmGrain(params) end
 
 ---Shader-agnostic postprocessing: Effect objects, predefined effects and a canvas-ping-pong Chain. Color decisions live in the shaders.
 ---@class lovex.post
 lovex.post = {}
 
----Creates a custom single-pass effect from a user shader and parameter defaults.
----@param spec lovex.post.EffectSpec
----@return lovex.post.Effect
+---Creates a custom single-pass effect from a user shader and parameter defaults. Requires a created love.graphics module. Raises for unknown/missing spec fields, a shader without matching active scalar/vec2..vec4 float uniforms, reserved parameter names, or non-finite/oversized parameter arrays.
+---@param spec lovex.post.EffectSpec Effect specification.
+---@return lovex.post.Effect effect New custom effect.
 function lovex.post.newEffect(spec) end
 
----Creates an effect chain with its own processing canvases.
----@param settings? lovex.post.ChainSettings
----@return lovex.post.Chain
+---Creates an effect chain with its own processing canvases. Settings must be a table when provided; raises for unknown fields or invalid effects/filter/format/clear.
+---@param settings? lovex.post.ChainSettings Chain settings.
+---@return lovex.post.Chain chain New effect chain.
 function lovex.post.newChain(settings) end
 
 -- lovex.render -------------------------------------------------------------------------
 
----Canvas creation settings shared by ScreenManager canvases.
+---Canvas creation settings shared by ScreenManager canvases. The canvas table must provide width and height as positive integers; unknown fields raise errors and known fields are type/range validated.
 ---@class lovex.render.CanvasConfig
----@field width integer Positive canvas width in pixels.
----@field height integer Positive canvas height in pixels.
----@field format? string Canvas format name. Default "normal".
----@field msaa? integer Canvas MSAA samples. Default 0.
----@field filter? string "linear" or "nearest". Default "linear".
----@field wrap? string Wrap mode name. Default "clamp".
+---@field width integer Required positive canvas width in pixels.
+---@field height integer Required positive canvas height in pixels.
+---@field format? string Canvas pixel format name from LÖVE (for example "normal", "rgba8"). Default "normal".
+---@field msaa? integer Canvas MSAA samples in 0..64. Default 0.
+---@field filter? string Canvas sampler filter: "linear" or "nearest". Default linear (LÖVE sampler default).
+---@field wrap? string Canvas sampler wrap mode name (LÖVE constant, for example "clamp"). Default clamp (LÖVE sampler default).
 
----Blend state used when compositing a layer canvas onto the composite.
+---Blend state used when compositing a layer canvas onto the composite. Unknown fields raise errors; mode/alphaMode must be recognised LÖVE blend constants and a mode that requires premultiplied alpha raises if combined with alphamultiply.
 ---@class lovex.render.BlendSpec
 ---@field mode? string Blend mode name: "alpha", "add", "subtract", "multiply", "lighten", "darken", "screen", "replace" or "none". Default "alpha".
 ---@field alphaMode? string "premultiplied" or "alphamultiply". Default "premultiplied".
 
----Declarative layer definition on a Draw frame or screen definition.
+---Declarative layer definition on a Draw frame or screen definition. Layers must be a non-empty contiguous array; unknown fields raise errors and names must be non-empty and unique.
 ---@class lovex.render.LayerSpec
 ---@field name string Required non-empty unique layer name.
----@field viewport lovex.viewport.Viewport Required viewport; its canvas is the layer target and must match the composite size.
----@field placement? love.math.Transform Viewport-canvas to composite placement. Default identity.
----@field clear? number[]|false Clear color table, or false to keep existing viewport canvas contents.
----@field composite? fun(viewportCanvas: love.graphics.Texture, compositeCanvas: love.graphics.Texture) Custom compositing callback; receives the postprocessed layer canvas when postprocess is set; default draws the layer canvas directly onto composite.
----@field pointer? boolean Marks the pointer-space layer. At most one per frame; placement must be invertible 2D affine.
+---@field viewport lovex.viewport.Viewport Required viewport; its canvas is the layer target and must match the composite size at begin.
+---@field placement? love.math.Transform Viewport-canvas to composite placement. Default identity. Must contain finite values; for pointer layers must be invertible 2D affine.
+---@field clear? number[]|false Clear color table (positional {r,g,b,a?} or named {r,g,b,a?}, alpha default 1), or false to keep existing viewport canvas contents. Default transparent {0,0,0,0} clear.
+---@field composite? fun(viewportCanvas: love.graphics.Texture, compositeCanvas: love.graphics.Texture) Custom compositing callback; receives the postprocessed layer canvas when postprocess is set; default draws the layer output directly onto composite.
+---@field pointer? boolean Marks the pointer-space layer. At most one per frame; placement must be invertible 2D affine. Default false.
 ---@field blend? lovex.render.BlendSpec Blend state for compositing into the composite.
----@field postprocess? lovex.post.Chain Post-processing chain applied to the layer canvas after its commands and before compositing. Mutating the chain later affects subsequent frames without updateLayers().
+---@field postprocess? lovex.post.Chain Post-processing chain applied to the layer canvas after its commands and before compositing; its apply(source) must return a Texture. Mutating the chain later affects subsequent frames without updateLayers().
 
----Native layered frame builder. Owns its layer configuration and no canvases.
+---Native layered frame builder. Owns its layer configuration and no canvases. Only the `layers` field is exposed: reading returns the owned layers table, assigning a table marks it dirty (call updateLayers() before begin); other field writes raise errors.
 ---@class lovex.render.Draw
 ---@field layers lovex.render.LayerSpec[] Owned layer array. Call updateLayers() after changing it.
 local LovexRenderDraw = {}
 
----Validates the owned layer configuration and begins a frame targeting composite.
+---Validates the owned layer configuration and begins a frame targeting composite. Raises if a frame is already active, updateLayers() has not been called successfully after changes, composite is not a render-target Canvas, or any layer viewport size differs from the composite size. Clears queued commands.
 ---@param composite love.graphics.Texture Canvas composite target.
 function LovexRenderDraw:begin(composite) end
 
----Parses and validates the owned draw.layers table. Call after changing draw.layers or any layer entry.
+---Parses and validates the owned draw.layers table. Call after changing draw.layers or any layer entry. Raises while a frame is active or when layers/fields/values are invalid.
 function LovexRenderDraw:updateLayers() end
 
----Queues a draw callback on a declared layer. z defaults to 0 and callbacks are stable-sorted by z.
----@param layerName string
----@param z? number
----@param fn fun()
+---Queues a draw callback on a declared layer. z defaults to 0 and callbacks are stable-sorted by ascending z (equal z keeps insertion order). Raises before begin, for unknown layer names, non-function callbacks, or non-finite z. Accepts either (layerName, fn) or (layerName, z, fn).
+---@overload fun(self: lovex.render.Draw, layerName: string, fn: fun()): nil
+---@param layerName string Declared layer name.
+---@param z? number Finite sort key; lower values draw first. Default 0.
+---@param fn fun() Draw callback executed with the layer viewport/camera active. Required when z is supplied.
 function LovexRenderDraw:add(layerName, z, fn) end
 
----Renders layers and composites them into the composite canvas.
----@return love.graphics.Texture composite
+---Renders layers in declaration order, composites each layer output into the composite canvas (applying postprocess and custom or default compositing), and returns the composite canvas. Requires a created love.graphics module and an active frame. On error the frame is discarded and graphics state restored.
+---@return love.graphics.Texture composite The composite canvas passed to begin.
 function LovexRenderDraw:finish() end
 
----Discards the active frame without rendering.
+---Discards the active frame without rendering or clearing the composite. Raises if no frame is active.
 function LovexRenderDraw:abort() end
 
 ---Returns whether a frame is active between begin and finish/abort.
----@return boolean
+---@return boolean active True while a frame is active.
 function LovexRenderDraw:isActive() end
 
----Returns the composite canvas to world pointer transform for the pointer layer of the current/last declared frame.
----@return love.math.Transform|nil
+---Returns the composite canvas to world pointer transform for the pointer layer of the current/last declared frame: inverse(camera matrix of pointer viewport) * inverse(pointer placement). Returns nil when no pointer layer is declared.
+---@return love.math.Transform|nil transform New transform, or nil when no pointer layer exists.
 function LovexRenderDraw:getPointerTransform() end
 
----Creates a frame builder that owns no canvases. If layers is provided it is validated immediately.
+---Creates a frame builder that owns no canvases. If layers is provided it must be a table, is validated immediately, and becomes the initial draw.layers table; invalid layers raise errors.
 ---@param layers? lovex.render.LayerSpec[] Initial declarative layers.
----@return lovex.render.Draw
+---@return lovex.render.Draw draw New frame builder.
 function lovex.render.newDraw(layers) end
 
+---Navigation operation reported in TransitionContext.operation.
 ---@alias lovex.render.TransitionOperation "push"|"pop"|"replace"|"switch"
 
----A screen is a plain table with optional hooks. draw receives a manager-provided canvas.
+---A screen is a plain table with optional hooks. draw receives a manager-provided canvas. Hooks must be functions when present; screen changes are not allowed from inside a lifecycle hook. Draw is given the top screen's canvas; update receives the manager delta.
 ---@class lovex.render.Screen
----@field enter? fun(self: lovex.render.Screen): nil
----@field exit? fun(self: lovex.render.Screen): nil
----@field suspend? fun(self: lovex.render.Screen): nil
----@field resume? fun(self: lovex.render.Screen): nil
----@field update? fun(self: lovex.render.Screen, dt: number): nil
----@field draw? fun(self: lovex.render.Screen, canvas: love.graphics.Texture): nil
+---@field enter? fun(self: lovex.render.Screen): nil Called when the screen becomes top.
+---@field exit? fun(self: lovex.render.Screen): nil Called before the screen is removed/replaced.
+---@field suspend? fun(self: lovex.render.Screen): nil Called when a new screen is pushed above this one (immediately or deferred until transition end).
+---@field resume? fun(self: lovex.render.Screen): nil Called when the screen above this one is popped.
+---@field update? fun(self: lovex.render.Screen, dt: number): nil Called with dt on the top screen while no transition is active.
+---@field draw? fun(self: lovex.render.Screen, canvas: love.graphics.Texture): nil Draws into the manager-provided canvas.
 
+---Options for screen navigation methods. Only `transition` is accepted; unknown keys and invalid values raise errors.
 ---@class lovex.render.ScreenOptions
 ---@field transition? lovex.render.Transition Visual transition for this navigation operation.
 
----A custom visual transition table. Transitions draw into the manager main canvas.
+---A custom visual transition table. Transitions draw into the manager main canvas. Requires a table with positive finite duration and draw function; optional hooks must be functions when present. Unknown fields are ignored.
 ---@class lovex.render.Transition
 ---@field duration number Positive finite duration in seconds.
 ---@field draw fun(self: lovex.render.Transition, ctx: lovex.render.TransitionContext): nil Required; draws into the current main canvas target.
 ---@field start? fun(self: lovex.render.Transition, ctx: lovex.render.TransitionContext): nil Called when the transition begins.
 ---@field update? fun(self: lovex.render.Transition, dt: number, ctx: lovex.render.TransitionContext): nil Called while the transition advances.
----@field finish? fun(self: lovex.render.Transition, ctx: lovex.render.TransitionContext): nil Called when the transition completes or is interrupted.
+---@field finish? fun(self: lovex.render.Transition, ctx: lovex.render.TransitionContext): nil Called when the transition completes or is interrupted; ctx.interrupted reports which.
 
----Context passed to transition callbacks. drawFrom/drawTo are valid only during Transition:draw.
+---Context passed to transition callbacks. drawFrom/drawTo are valid only during Transition:draw and raise otherwise.
 ---@class lovex.render.TransitionContext
----@field operation lovex.render.TransitionOperation
----@field progress number Progress in [0, 1].
----@field elapsed number Seconds elapsed.
+---@field operation lovex.render.TransitionOperation Navigation operation that started the transition.
+---@field progress number Clamped progress in [0, 1].
+---@field elapsed number Seconds elapsed (clamped to duration).
 ---@field duration number Total duration in seconds.
 ---@field interrupted boolean True in finish when skipped or superseded.
 ---@field width number Manager target canvas width.
 ---@field height number Manager target canvas height.
----@field from lovex.render.Screen[] Old stack snapshot, bottom to top.
+---@field from lovex.render.Screen[] Old stack snapshot, bottom to top (top is outgoing screen).
 ---@field to lovex.render.Screen[] Target stack snapshot, bottom to top.
 local LovexRenderTransitionContext = {}
----Renders the outgoing top screen into the manager from canvas (cached) and returns it; nil when from is empty. Only valid in Transition:draw.
----@return love.graphics.Texture|nil
+---Renders the outgoing top screen into the manager from canvas (cached per draw) and returns it; nil when from is empty. Only valid during Transition:draw; raises outside it.
+---@return love.graphics.Texture|nil canvas Cached from canvas, or nil when from is empty.
 function LovexRenderTransitionContext:drawFrom() end
----Renders the target top screen into the manager to canvas (cached) and returns it; nil when target is empty. Only valid in Transition:draw.
----@return love.graphics.Texture|nil
+---Renders the target top screen into the manager to canvas (cached per draw) and returns it; nil when target is empty. Only valid during Transition:draw; raises outside it.
+---@return love.graphics.Texture|nil canvas Cached to canvas, or nil when target is empty.
 function LovexRenderTransitionContext:drawTo() end
 
----Presented placement returned by fit or custom fit function.
+---Presented placement returned by fit or a custom fit function. x/y are screen offsets, scale is positive, width/height are scaled canvas dimensions.
 ---@class lovex.render.Placement
 ---@field x number Screen x offset.
 ---@field y number Screen y offset.
@@ -21322,89 +21501,97 @@ function LovexRenderTransitionContext:drawTo() end
 ---@field width number Scaled canvas width.
 ---@field height number Scaled canvas height.
 
+---Options for the built-in fit presentation. Only `integer` is accepted; unknown keys raise errors.
 ---@class lovex.render.FitOptions
----@field integer? boolean Require an integer scale; minimum 1.
+---@field integer? boolean Require an integer scale (floored, minimum 1). Default false.
 
+---Custom fit callback receiving canvas and window dimensions and returning a placement table with finite x, y, width, height and positive scale (invalid results raise errors).
 ---@alias lovex.render.FitFunction fun(canvasWidth: number, canvasHeight: number, windowWidth: number, windowHeight: number): table
 
+---Settings for lovex.render.newScreenManager. Required canvas table; unknown top-level keys raise errors and fields are validated.
 ---@class lovex.render.ManagerSettings
 ---@field canvas lovex.render.CanvasConfig Required main canvas and transition canvas spec.
----@field clear? number[] Clear color for manager canvas and window background. Default opaque black.
----@field fit? lovex.render.FitOptions|lovex.render.FitFunction Letterbox/presentation placement.
----@field present? fun(canvas: love.graphics.Texture, placement: lovex.render.Placement, manager: lovex.render.ScreenManager) Optional custom window presentation callback.
+---@field clear? number[] Clear color for manager canvas and window background (positional or named color table, finite numbers, alpha default 1). Default opaque black {0, 0, 0, 1}.
+---@field fit? lovex.render.FitOptions|lovex.render.FitFunction Letterbox/presentation placement options or custom fit callback.
+---@field present? fun(canvas: love.graphics.Texture, placement: lovex.render.Placement, manager: lovex.render.ScreenManager) Optional custom window presentation callback; default draws the canvas centred with the placement.
 
----Screen manager with a configured target canvas, transitions and presentation. Does not own screen Draws.
+---Screen manager with a configured target canvas, transitions and presentation. Owns its main/transition canvases, not screen Draws. Requires love.graphics to create. Screens live on a stack; top is at the end (get/getCurrent use 1-based bottom-to-top indexing).
 ---@class lovex.render.ScreenManager
 local LovexRenderScreenManager = {}
 
----Suspends the current top, appends screen and calls enter.
----@param screen lovex.render.Screen
----@param options? lovex.render.ScreenOptions
----@return lovex.render.Screen
+---Suspends the current top (immediately or deferred until transition end), appends screen and calls enter. Any active transition is finished as interrupted first. With options.transition the old stack is kept for the transition's drawFrom. Raises during a screen lifecycle hook or for invalid screen/options. Returns the pushed screen.
+---@param screen lovex.render.Screen Screen to push.
+---@param options? lovex.render.ScreenOptions Optional transition.
+---@return lovex.render.Screen screen The pushed screen.
 function LovexRenderScreenManager:push(screen, options) end
 
----Exits and removes the top screen and resumes the new top. Returns nil when empty.
----@param options? lovex.render.ScreenOptions
----@return lovex.render.Screen|nil
+---Exits and removes the top screen and resumes the new top (immediately or deferred until transition end). Any active transition is finished as interrupted first. Returns nil when the stack is empty. Raises during a screen lifecycle hook or for invalid options.
+---@param options? lovex.render.ScreenOptions Optional transition.
+---@return lovex.render.Screen|nil screen Removed screen, or nil when empty.
 function LovexRenderScreenManager:pop(options) end
 
----Exits the top screen, replaces it with screen and calls enter.
----@param screen lovex.render.Screen
----@param options? lovex.render.ScreenOptions
----@return lovex.render.Screen
+---Exits the top screen (if any), replaces it with screen and calls enter; when empty, pushes screen. Any active transition is finished as interrupted first. Raises during a screen lifecycle hook or for invalid screen/options. Returns the replacement screen.
+---@param screen lovex.render.Screen Replacement screen.
+---@param options? lovex.render.ScreenOptions Optional transition.
+---@return lovex.render.Screen screen The new top screen.
 function LovexRenderScreenManager:replace(screen, options) end
 
----Exits all screens top to bottom, clears the stack, pushes screen and calls enter.
----@param screen lovex.render.Screen
----@param options? lovex.render.ScreenOptions
----@return lovex.render.Screen
+---Exits all screens top to bottom, clears the stack, pushes screen and calls enter. Any active transition is finished as interrupted first. Raises during a screen lifecycle hook or for invalid screen/options. Returns the new screen.
+---@param screen lovex.render.Screen New sole screen.
+---@param options? lovex.render.ScreenOptions Optional transition.
+---@return lovex.render.Screen screen The new top screen.
 function LovexRenderScreenManager:switch(screen, options) end
 
----@return lovex.render.Screen|nil
+---Returns the top screen, or nil when the stack is empty.
+---@return lovex.render.Screen|nil screen Current top screen, or nil.
 function LovexRenderScreenManager:getCurrent() end
 
----@param index integer
----@return lovex.render.Screen|nil
+---Returns the screen at 1-based index (1 is the bottom of the stack), or nil when out of range. Raises when index is not an integer.
+---@param index integer 1-based stack index (bottom = 1).
+---@return lovex.render.Screen|nil screen Screen at index, or nil when out of range.
 function LovexRenderScreenManager:get(index) end
 
----@return integer
+---Returns the number of screens on the stack.
+---@return integer size Screen count.
 function LovexRenderScreenManager:getSize() end
 
----@return boolean
+---Returns whether the stack contains no screens.
+---@return boolean empty True when the stack is empty.
 function LovexRenderScreenManager:isEmpty() end
 
----@return boolean
+---Returns whether a transition is currently active.
+---@return boolean transitioning True while a transition is active.
 function LovexRenderScreenManager:isTransitioning() end
 
----Completes the active transition as interrupted and returns whether one was active.
----@return boolean
+---Completes the active transition as interrupted and returns whether one was active. Raises during a screen lifecycle hook.
+---@return boolean finished True when an active transition was finished.
 function LovexRenderScreenManager:finishTransition() end
 
----Returns the manager main composite canvas.
----@return love.graphics.Texture
+---Returns the manager main composite canvas. Requires a created love.graphics module; ensures/recreates canvas if graphics was recreated.
+---@return love.graphics.Texture canvas Main composite canvas.
 function LovexRenderScreenManager:getCanvas() end
 
----Returns the window/screen to manager-canvas pointer transform for the current presentation placement.
----@return love.math.Transform|nil
+---Returns a new window/screen to manager-canvas pointer transform for the current presentation placement: inverse(scale by placement.scale) then translate(-placement.x, -placement.y). Returns identity when graphics/window size is unavailable; raises if placement scale is not positive.
+---@return love.math.Transform transform New pointer transform.
 function LovexRenderScreenManager:getPointerTransform() end
 
----Advances a transition or updates the top screen.
+---Advances an active transition or updates the top screen. dt must be a nonnegative finite number (non-number/negative/non-finite raise). While transitioning, calls transition.update with dt and context, then finishes normally when elapsed >= duration; otherwise calls the top screen's update hook.
 ---@param dt number Nonnegative finite delta time in seconds.
 function LovexRenderScreenManager:update(dt) end
 
----Renders or transitions and presents the main canvas.
+---Renders or transitions the current stack and presents the main canvas to the window. With no screens and no transition, clears the root window with the configured clear color. Requires a created love.graphics module. Restores graphics state it changes.
 function LovexRenderScreenManager:draw() end
 
----Creates a screen manager and its main canvas.
----@param settings lovex.render.ManagerSettings
----@return lovex.render.ScreenManager
+---Creates a screen manager and its main canvas. Settings and canvas are validated eagerly; requires a created love.graphics module and valid positive canvas dimensions (errors otherwise).
+---@param settings lovex.render.ManagerSettings Required manager settings including canvas.
+---@return lovex.render.ScreenManager manager New screen manager.
 function lovex.render.newScreenManager(settings) end
 
----Composes the screen manager's window-to-canvas contribution with a Draw's canvas-to-world contribution and writes the result to input.setPointerTransform.
----@param input table Usually lovex.input.
----@param screenManager? lovex.render.ScreenManager
----@param draw? lovex.render.Draw
----@return love.math.Transform|nil transform
+---Composes the screen manager's window-to-canvas contribution with a Draw's canvas-to-world contribution and writes the result to input.setPointerTransform (passing nil when neither contribution exists). Requires input to be a table with a setPointerTransform function; raises otherwise. Order: draw pointer matrix * manager pointer matrix. Returns a new Transform copy, or nil when neither is available.
+---@param input table Usually lovex.input (must expose setPointerTransform).
+---@param screenManager? lovex.render.ScreenManager Optional screen manager contributing window-to-canvas.
+---@param draw? lovex.render.Draw Optional Draw contributing canvas-to-world pointer transform.
+---@return love.math.Transform|nil transform New combined transform, or nil when neither contribution exists.
 function lovex.render.updatePointerTransform(input, screenManager, draw) end
 
 ---Layered rendering, screen manager, transitions and pointer composition.
@@ -21413,165 +21600,205 @@ lovex.render = {}
 
 -- lovex.tween ---------------------------------------------------------------------------
 
+---Easing function signature: maps progress t to an eased value. t must be a finite number; values are not clamped.
 ---@alias lovex.tween.Easing fun(t: number): number
 
----Pure easing functions for progress in [0, 1]. t must be a finite number; values are not clamped.
+---Pure easing functions for progress in [0, 1]. Each function requires one finite number argument (non-number or non-finite values raise errors) and returns a number; output is not clamped and some easings overshoot or bounce. Formulas are the standard Penner-style easings.
 ---@class lovex.tween
 lovex.tween = {}
 
----@param t number
----@return number
+---Linear easing: t.
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.linear(t) end
----@param t number
----@return number
+---Quadratic ease-in: t^2.
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.quadIn(t) end
----@param t number
----@return number
+---Quadratic ease-out: 1 - (1 - t)^2.
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.quadOut(t) end
----@param t number
----@return number
+---Quadratic ease-in-out (two halves).
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.quadInOut(t) end
----@param t number
----@return number
+---Cubic ease-in: t^3.
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.cubicIn(t) end
----@param t number
----@return number
+---Cubic ease-out: 1 - (1 - t)^3.
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.cubicOut(t) end
----@param t number
----@return number
+---Cubic ease-in-out (two halves).
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.cubicInOut(t) end
----@param t number
----@return number
+---Quartic ease-in: t^4.
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.quartIn(t) end
----@param t number
----@return number
+---Quartic ease-out: 1 - (1 - t)^4.
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.quartOut(t) end
----@param t number
----@return number
+---Quartic ease-in-out (two halves).
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.quartInOut(t) end
----@param t number
----@return number
+---Quintic ease-in: t^5.
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.quintIn(t) end
----@param t number
----@return number
+---Quintic ease-out: 1 - (1 - t)^5.
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.quintOut(t) end
----@param t number
----@return number
+---Quintic ease-in-out (two halves).
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.quintInOut(t) end
----@param t number
----@return number
+---Sine ease-in: 1 - cos(t*pi/2).
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.sineIn(t) end
----@param t number
----@return number
+---Sine ease-out: sin(t*pi/2).
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.sineOut(t) end
----@param t number
----@return number
+---Sine ease-in-out: (1 - cos(pi*t)) / 2.
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.sineInOut(t) end
----@param t number
----@return number
+---Exponential ease-in (0 at t=0, 2^(10(t-1)) otherwise).
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.expoIn(t) end
----@param t number
----@return number
+---Exponential ease-out (1 at t=1, 1 - 2^(-10t) otherwise).
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.expoOut(t) end
----@param t number
----@return number
+---Exponential ease-in-out with exact endpoints 0 and 1.
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.expoInOut(t) end
----@param t number
----@return number
+---Circular ease-in: 1 - sqrt(1 - t^2).
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.circIn(t) end
----@param t number
----@return number
+---Circular ease-out: sqrt(1 - (t - 1)^2).
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.circOut(t) end
----@param t number
----@return number
+---Circular ease-in-out (two halves).
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.circInOut(t) end
----@param t number
----@return number
+---Back ease-in with 1.70158 overshoot constant.
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.backIn(t) end
----@param t number
----@return number
+---Back ease-out with 1.70158 overshoot constant.
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.backOut(t) end
----@param t number
----@return number
+---Back ease-in-out with overshoot (two halves).
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.backInOut(t) end
----@param t number
----@return number
+---Elastic ease-in with decaying sine oscillation; exact endpoints at 0 and 1.
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.elasticIn(t) end
----@param t number
----@return number
+---Elastic ease-out with decaying sine oscillation; exact endpoints at 0 and 1.
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.elasticOut(t) end
----@param t number
----@return number
+---Elastic ease-in-out with decaying sine oscillation; exact endpoints at 0 and 1.
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.elasticInOut(t) end
----@param t number
----@return number
+---Bounce ease-in: 1 - bounceOut(1 - t).
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.bounceIn(t) end
----@param t number
----@return number
+---Bounce ease-out with four parabolic bounce segments.
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.bounceOut(t) end
----@param t number
----@return number
+---Bounce ease-in-out (two halves).
+---@param t number Finite progress value.
+---@return number eased Eased value.
 function lovex.tween.bounceInOut(t) end
-
 
 -- lovex.debug ---------------------------------------------------------------------------
 
+---Options for lovex.debug.pretty. Unknown keys raise errors; integer fields are range checked.
 ---@class lovex.debug.PrettyOptions
----@field depth? integer Maximum table nesting depth (default 3, 0..512).
----@field maxItems? integer Maximum entries per table (default 64).
----@field maxString? integer Maximum string length before truncation (default 256).
----@field sorted? boolean Sort object keys (default true).
----@field compact? boolean Omit spaces after commas (default false).
+---@field depth? integer Maximum table nesting depth, integer in 0..512. Default 3.
+---@field maxItems? integer Maximum entries per table, integer in 1..100000. Default 64.
+---@field maxString? integer Maximum string length before truncation, integer in 1..10000000. Default 256.
+---@field sorted? boolean Sort object keys. Default true.
+---@field compact? boolean Omit spaces after commas. Default false.
 
+---Options for trace spans/events. Unknown keys raise errors; category must be a string and fields a table when provided.
 ---@class lovex.debug.TraceOptions
----@field category? string Optional trace category.
+---@field category? string Optional trace category label.
 ---@field fields? table Optional structured fields stored on the trace event.
 
+---Options for lovex.debug.provide. Unknown keys raise errors; values must be strings.
 ---@class lovex.debug.ProviderOptions
----@field description? string Human-readable provider description.
----@field group? string Optional grouping label.
+---@field description? string Human-readable provider description. Default "".
+---@field group? string Optional grouping label. Default "".
 
+---Options for lovex.debug.question. Unknown keys raise errors; values must be strings.
 ---@class lovex.debug.QuestionOptions
----@field description? string Human-readable question description.
----@field args? string Documentation for the question arguments.
+---@field description? string Human-readable question description. Default "".
+---@field args? string Documentation for the question arguments. Default "".
 
+---Options for lovex.debug.startCapture. Options must be a table when provided; unknown fields raise errors and known values are type/range checked. Name defaults to "capture N"; providers default to all currently registered providers (unknown provider names raise errors).
 ---@class lovex.debug.CaptureOptions
----@field name? string Capture name (default "capture N").
----@field providers? string[]|"all" Providers sampled by the capture (default all registered providers).
+---@field name? string Non-empty capture name (default "capture N").
+---@field providers? string[]|"all" Providers sampled by the capture (default all registered providers). Array entries must be registered names.
 ---@field autoSample? boolean Sample automatically from debug.update (default false).
----@field sampleEvery? integer Frame interval for auto sampling (default 1, at least 1).
----@field maxSamples? integer Maximum samples including start/end snapshots (default 256, at least 1).
+---@field sampleEvery? integer Frame interval for auto sampling, integer >= 1 (default 1).
+---@field maxSamples? integer Maximum samples including start/end snapshots, integer >= 1 (default 256).
 ---@field includeLogs? boolean Copy logs recorded during the capture (default true).
 ---@field includeTraces? boolean Copy traces recorded during the capture (default true).
 
+---One capture sample returned inside CaptureData.samples.
 ---@class lovex.debug.Sample
 ---@field index integer 1-based sample index.
----@field label? string Optional snapshot label.
+---@field label? string Optional snapshot label (absent when unlabeled).
 ---@field time number Debug clock time in seconds.
 ---@field frame integer Debug frame counter.
 ---@field values table<string, any> Provider values converted to serializable Lua data.
 ---@field errors? table<string, string> Provider callback errors keyed by provider name.
 
+---Summary metadata for a debug capture.
 ---@class lovex.debug.CaptureSummary
----@field id integer Stable capture id.
+---@field id integer Stable capture id (positive).
 ---@field name string Capture name.
----@field reason? string Reason passed to finish/stop.
+---@field reason? string Reason passed to finish, when supplied.
 ---@field startedAt number Debug clock time at capture start.
----@field endedAt? number Debug clock time at capture end.
----@field duration? number Capture duration in seconds.
+---@field endedAt? number Debug clock time at capture end (present once ended).
+---@field duration? number Capture duration in seconds (present once ended).
 ---@field frameStart integer Debug frame at capture start.
----@field frameEnd? integer Debug frame at capture end.
+---@field frameEnd? integer Debug frame at capture end (present once ended).
 ---@field sampleCount integer Number of samples currently stored.
 ---@field providers string[] Provider names selected at capture start.
 ---@field logCount integer Number of captured log entries.
 ---@field traceCount integer Number of captured trace events.
 ---@field active boolean Whether the capture is still recording.
 
+---Full capture data including samples, logs and traces.
 ---@class lovex.debug.CaptureData: lovex.debug.CaptureSummary
 ---@field samples lovex.debug.Sample[] Recorded samples.
 ---@field logs lovex.debug.LogEntry[] Captured log entries.
 ---@field traces lovex.debug.TraceEvent[] Captured trace events.
 
+---One debug log entry.
 ---@class lovex.debug.LogEntry
 ---@field id integer Monotonic log id.
 ---@field time number Debug clock time in seconds.
@@ -21581,6 +21808,7 @@ function lovex.tween.bounceInOut(t) end
 ---@field data? any Structured data for the entry.
 ---@field stack? string Lua stack traceback.
 
+---One debug trace event or span.
 ---@class lovex.debug.TraceEvent
 ---@field id integer Monotonic trace id.
 ---@field kind "span"|"event" Trace event kind.
@@ -21588,309 +21816,344 @@ function lovex.tween.bounceInOut(t) end
 ---@field category? string Optional category.
 ---@field time number Debug clock time in seconds.
 ---@field frame integer Debug frame counter.
----@field finished boolean False while a span is active.
+---@field finished boolean False while a span is active; true for events and finished spans.
 ---@field duration? number High-resolution duration in seconds for finished spans.
 ---@field fields? any Structured fields supplied when starting or finishing.
 ---@field error? string Error message recorded when a wrapped span function fails.
 
+---Handle for an active or finished trace span returned by beginSpan. Finishing twice or operating on a span that has left the trace ring raises an error.
 ---@class lovex.debug.Span
 local LovexDebugSpan = {}
 
----Records duration, merges fields and returns the span; finishing twice raises.
----@param fields? table
----@return lovex.debug.Span self
+---Records duration, merges optional fields into the span's fields table, marks it finished and returns the span; raises if already finished or no longer tracked, or if fields is not a table.
+---@param fields? table Optional fields table to merge into the span event.
+---@return lovex.debug.Span self This span.
 function LovexDebugSpan:finish(fields) end
 
----Returns monotonic elapsed or final duration in seconds.
----@return number elapsed
+---Returns monotonic elapsed seconds while active or the final duration once finished. Raises when the span is no longer tracked in the trace ring.
+---@return number elapsed Seconds elapsed.
 function LovexDebugSpan:getElapsed() end
 
----Returns whether the span has finished.
----@return boolean finished
+---Returns whether the span has finished. Raises when the span is no longer tracked in the trace ring.
+---@return boolean finished True once finished.
 function LovexDebugSpan:isFinished() end
 
+---A recording debug capture returned by startCapture or endCapture. Methods raise if the capture is no longer active where required.
 ---@class lovex.debug.Capture
 local LovexDebugCapture = {}
 
----Takes a manual snapshot and returns its 1-based index.
----@param label? string
----@return integer index
+---Takes a manual snapshot and returns its 1-based index. Label must be a string when supplied. Raises when the capture is not active, the sample limit is reached, or label is not a string.
+---@param label? string Optional snapshot label.
+---@return integer index 1-based index of the stored sample.
 function LovexDebugCapture:snapshot(label) end
 
----Takes the final snapshot when capacity remains, stops recording and returns the capture.
----@param reason? string
----@return lovex.debug.Capture self
+---Takes the final "end" snapshot when capacity remains, stops recording, stores the capture in history and returns the capture. Optional reason must be a string. Raises if the capture is not active.
+---@param reason? string Optional reason recorded on the summary.
+---@return lovex.debug.Capture self This capture.
 function LovexDebugCapture:finish(reason) end
 
 ---Returns whether the capture is still recording.
----@return boolean active
+---@return boolean active True while recording.
 function LovexDebugCapture:isActive() end
 
 ---Returns the stable capture id.
----@return integer id
+---@return integer id Positive capture id.
 function LovexDebugCapture:getId() end
 
 ---Returns the capture summary without samples, logs or traces.
----@return lovex.debug.CaptureSummary summary
+---@return lovex.debug.CaptureSummary summary Summary table.
 function LovexDebugCapture:getSummary() end
 
----Returns one sample by 1-based index.
----@param index integer
----@return lovex.debug.Sample sample
+---Returns one sample by 1-based index. Raises for non-integer or out-of-range indices.
+---@param index integer 1-based sample index in 1..sampleCount.
+---@return lovex.debug.Sample sample Sample table.
 function LovexDebugCapture:getSample(index) end
 
 ---Returns full capture data including samples, logs and traces.
----@return lovex.debug.CaptureData data
+---@return lovex.debug.CaptureData data Full capture data table.
 function LovexDebugCapture:getData() end
 
+---Settings for lovex.debug.REPL.enable. Unknown keys raise errors and values are type/range checked.
 ---@class lovex.debug.ReplSettings
----@field input? fun(prompt: string): string? Line input callback; return nil on EOF. Default reads stdin on desktop.
+---@field input? fun(prompt: string): string? Line input callback; return nil on EOF. Default reads stdin on desktop (non-blocking unavailable on web/Windows).
 ---@field output? fun(line: string) Output line callback. Default writes stdout.
 ---@field color? "auto"|"always"|"never" ANSI color policy (default "auto").
----@field breakOnAssert? boolean Pause on failed debug.assert (default true).
----@field breakOnError? boolean Pause on debug.error/debug.call errors (default true).
+---@field breakOnAssert? boolean Pause on failed debug.assert when a REPL can block (default true).
+---@field breakOnError? boolean Pause on debug.error/debug.call errors when a REPL can block (default true).
 
+---Desktop/terminal Lua breakpoint REPL. enable settings default to stdin/stdout and auto color; on the web or when no blocking input is available pauses are skipped.
 ---@class lovex.debug.REPL
 lovex.debug.REPL = {}
 
----Enables breakpoints and the terminal REPL.
----@param settings? lovex.debug.ReplSettings
+---Enables breakpoints and the terminal REPL with optional settings. Raises for unknown fields or invalid types/color. Replaces previously stored callbacks/settings.
+---@param settings? lovex.debug.ReplSettings Optional REPL settings.
 function lovex.debug.REPL.enable(settings) end
 
----Disables the REPL and clears temporary step hooks.
+---Disables the REPL and clears temporary step hooks when not actively inside the REPL.
 function lovex.debug.REPL.disable() end
 
----@return boolean
+---Returns whether the REPL is enabled.
+---@return boolean enabled True when enabled.
 function lovex.debug.REPL.isEnabled() end
 
----Enters the REPL manually at a Lua stack level (default 1, the caller).
----@param level? integer
+---Enters the REPL manually at a Lua stack level (default 1, the caller). level must be a positive integer or an error is raised. Does nothing when the REPL is disabled, already active, or suppressed.
+---@param level? integer Positive stack level to inspect; default 1.
 function lovex.debug.REPL.enter(level) end
 
+---Settings for lovex.debug.startServer. Settings must be a table when provided; unknown keys raise errors and known fields are type/range checked. host "0.0.0.0" requires allowRemote = true.
 ---@class lovex.debug.ServerSettings
----@field host? "127.0.0.1"|"localhost"|"0.0.0.0" Bind address (default "127.0.0.1").
----@field port? integer Port 0..65535 (0 picks a free port).
----@field maxClients? integer Maximum concurrent clients 1..64 (default 8).
----@field maxBodyBytes? integer Maximum request body size in bytes (default 1048576).
+---@field host? string Bind address: "127.0.0.1", "localhost" or "0.0.0.0" (default "127.0.0.1"); invalid hosts raise socket errors.
+---@field port? integer Listening port in 0..65535; 0 picks a free port (default 0).
+---@field maxClients? integer Maximum concurrent clients in 1..64 (default 8).
+---@field maxBodyBytes? integer Maximum request body size in bytes, integer in 1..100000000 (default 1048576).
 ---@field quiet? boolean Suppress the server start log message (default false).
----@field allowRemote? boolean Allow binding 0.0.0.0 (default false).
+---@field allowRemote? boolean Allow binding 0.0.0.0 (default false); false with that host raises an error.
 
+---Running loopback/remote HTTP/JSON inspection server handle.
 ---@class lovex.debug.Server
 local LovexDebugServer = {}
 
----Returns the base URL such as http://127.0.0.1:51234/.
----@return string url
+---Returns the base URL such as http://127.0.0.1:51234/ (0.0.0.0 is reported as 127.0.0.1).
+---@return string url Base URL.
 function LovexDebugServer:getURL() end
 
----Returns the selected listening port.
----@return integer port
+---Returns the selected listening port (resolved port when port 0 was requested).
+---@return integer port Listening port.
 function LovexDebugServer:getPort() end
 
----Returns whether the server is running.
----@return boolean running
+---Returns whether the server is still running.
+---@return boolean running True while running.
 function LovexDebugServer:isRunning() end
 
----Stops the server and closes clients.
+---Stops the server and closes clients. Idempotent.
 function LovexDebugServer:stop() end
 
+---Options for the debug window panel. Unknown window keys raise errors; x/y must be finite numbers, width/height positive finite numbers, open/collapsed booleans.
 ---@class lovex.debug.UiWindowSettings
 ---@field title? string Window title (default "Debug").
----@field x? number Initial window x position.
----@field y? number Initial window y position.
----@field width? number Initial window width (default 520).
----@field height? number Initial window height (default 420).
+---@field x? number Initial window x position (finite; applied on first use when provided).
+---@field y? number Initial window y position (finite; applied on first use when provided).
+---@field width? number Initial window width, positive finite. Applied on first use when either width or height is supplied; defaults to 520 when only height is supplied.
+---@field height? number Initial window height, positive finite. Applied on first use when either width or height is supplied; defaults to 420 when only width is supplied.
 ---@field open? boolean Initial open state (default true).
----@field collapsed? boolean Initial collapsed state.
+---@field collapsed? boolean Initial collapsed state (applied on first use when provided; default false).
 
+---Settings for lovex.debug.UI.enable. Unknown top-level keys raise errors; invalid known values raise errors. When imgui is supplied the panel attaches to that context; otherwise an owned ImGui context is created from font/fontSize/theme/input.
 ---@class lovex.debug.UiSettings
----@field imgui? lovex.gui.imgui.Context Attach to an existing ImGui context instead of creating one.
----@field font? string Font path for an owned ImGui context.
----@field fontSize? number Font size for an owned ImGui context.
----@field theme? "dark"|"light" Theme for an owned ImGui context.
----@field input? boolean Whether an owned ImGui context installs input.
+---@field imgui? lovex.gui.imgui.Context Attach to an existing ImGui context instead of creating one. The call must pass a lovex.gui.imgui.Context or an error is raised.
+---@field font? string Font path in love.filesystem for an owned ImGui context (same default as ImGui ContextSettings).
+---@field fontSize? number Font size for an owned ImGui context; positive finite, default 16.
+---@field theme? "dark"|"light" Theme for an owned ImGui context, default "dark".
+---@field input? boolean Whether an owned ImGui context installs raw input (default true).
 ---@field window? lovex.debug.UiWindowSettings Debug window settings.
 
+---Opt-in Dear ImGui debug panel. Must be enabled first; draw requires an attached context's active frame, while beginFrame/render drive an owned context.
 ---@class lovex.debug.UI
 lovex.debug.UI = {}
 
----Enables the debug ImGui panel, attached to an existing context or as an owned context.
----@param settings? lovex.debug.UiSettings
+---Enables the debug ImGui panel, attached to an existing context or as an owned context. Settings must be a table when provided; unknown keys and invalid values raise errors. Replaces any previously configured panel.
+---@param settings? lovex.debug.UiSettings Optional panel settings.
 function lovex.debug.UI.enable(settings) end
 
 ---Disables the panel and releases the attachment or owned context.
 function lovex.debug.UI.disable() end
 
----@return boolean
+---Returns whether the debug panel is enabled.
+---@return boolean enabled True when enabled.
 function lovex.debug.UI.isEnabled() end
 
----@param visible boolean
+---Sets panel visibility; visible must be a boolean or an error is raised. Showing the panel also reopens its window. Raises when UI is not enabled.
+---@param visible boolean True to show the panel.
 function lovex.debug.UI.setVisible(visible) end
 
----@return boolean
+---Returns whether the panel is enabled and currently visible.
+---@return boolean visible True when visible.
 function lovex.debug.UI.isVisible() end
 
+---Toggles panel visibility; showing it reopens the window. Does nothing when UI is not enabled.
 function lovex.debug.UI.toggle() end
 
----Draws the panel inside an attached context's active frame.
+---Draws the panel inside an attached context's active frame. Raises unless UI is enabled, uses an attached context, and that context has an active frame begun by beginFrame.
 function lovex.debug.UI.draw() end
 
----Starts an owned ImGui frame and draws the panel.
----@param dt number Positive finite delta time in seconds.
+---Starts an owned ImGui frame and draws the panel. dt defaults to 1/60 and must be positive finite; raises unless UI is enabled with an owned context, dt is valid, and no owned frame is already active.
+---@param dt? number Positive finite delta time in seconds. Default 1/60.
 function lovex.debug.UI.beginFrame(dt) end
 
----Ends and renders an owned ImGui frame.
+---Ends and renders an owned ImGui frame. Raises unless UI is enabled with an owned context and beginFrame started a frame.
 function lovex.debug.UI.render() end
 
+---Debug logging, pretty printing, tracing, providers/questions, captures, REPL, HTTP inspection server and optional ImGui panel.
 ---@class lovex.debug
 lovex.debug = {}
 
----Pretty-prints a value with cycle detection, sorted object keys and string escaping.
----@param value any
----@param options? lovex.debug.PrettyOptions
----@return string
+---Pretty-prints a value with cycle detection, sorted object keys and string escaping. Options must be a table when provided; unknown options and range/type errors raise.
+---@param value any Value to format.
+---@param options? lovex.debug.PrettyOptions Formatting options.
+---@return string text Pretty-printed Lua representation.
 function lovex.debug.pretty(value, options) end
 
----Pretty-prints a value through the active log sink at info level.
----@param value any
+---Pretty-prints a value through the active log sink at info level using default pretty options (depth 3, 64 items, 256 chars, sorted, not compact).
+---@param value any Value to log.
 function lovex.debug.pp(value) end
 
----Logs at a level with tab-separated primitives and pretty-printed tables.
----@param level "trace"|"info"|"warn"|"error"
----@param ... any
+---Logs at a level with tab-separated primitives and pretty-printed tables. level must be one of "trace", "info", "warn", "error", "off" (non-string/unknown raises); "off" discards without logging.
+---@param level "trace"|"info"|"warn"|"error"|"off" Log level.
+---@param ... any Values to format and log.
 function lovex.debug.log(level, ...) end
 
----@param ... any
+---Logs values at trace level (same formatting as debug.log).
+---@param ... any Values to format and log.
 function lovex.debug.trace(...) end
 
----@param ... any
+---Logs values at info level (same formatting as debug.log).
+---@param ... any Values to format and log.
 function lovex.debug.info(...) end
 
----@param ... any
+---Logs values at warn level (same formatting as debug.log).
+---@param ... any Values to format and log.
 function lovex.debug.warn(...) end
 
----Logs an error with a stack trace, optionally enters the REPL, then raises.
----@param ... any
+---Logs an error with a stack trace, optionally enters the REPL when breakOnError is enabled, then raises an error with the formatted message.
+---@param ... any Values to format and log (no arguments logs "error").
 function lovex.debug.error(...) end
 
----Passes through when truthy; on failure logs and optionally enters the REPL before raising.
----@param condition any
----@param ... any
+---Passes through all arguments unchanged when condition is truthy. On failure logs an error message/stack (first extra value as message, remaining values stored as data), optionally enters the REPL when breakOnAssert is enabled, then raises.
+---@param condition any Value tested for truthiness.
+---@param ... any Values included in the failure message/data.
+---@return any ... All arguments unchanged when condition is truthy.
 function lovex.debug.assert(condition, ...) end
 
----pcall-style call that logs errors with a stack trace and optionally enters the REPL.
+---pcall-style call that logs errors with a stack trace and optionally enters the REPL. fn must be a function or an error is raised. On success returns true followed by all results; on failure returns false and the error message string.
 ---@param fn fun(...: any): ...
----@param ... any
----@return boolean ok
----@return ... results
+---@param ... any Arguments passed to fn.
+---@return boolean ok True on success, false on error.
+---@return ... results Function results on success, or the single error message string on failure.
 function lovex.debug.call(fn, ...) end
 
----@param level? integer
----@return string
+---Returns a Lua traceback string. level must be a nonnegative integer (default 1) or an error is raised.
+---@param level? integer Nonnegative stack level. Default 1.
+---@return string traceback Lua stack traceback text.
 function lovex.debug.traceback(level) end
 
----@param level "trace"|"info"|"warn"|"error"|"off"
+---Sets the minimum log level ("trace", "info", "warn", "error" or "off"); non-string/unknown levels raise an error.
+---@param level "trace"|"info"|"warn"|"error"|"off" Minimum level to record/output.
 function lovex.debug.setLevel(level) end
 
----@return string
+---Returns the current minimum log level name.
+---@return string level Current level name.
 function lovex.debug.getLevel() end
 
----@param sink? fun(line: string)
+---Sets the log output sink callback (receives one formatted line string per entry) or clears it with nil to restore stdout. Non-function non-nil raises an error. Sink callback errors are written to stderr and suppressed.
+---@param sink? fun(line: string) Line sink callback, or nil for stdout.
 function lovex.debug.setSink(sink) end
 
----Advances the debug clock/frame, auto sampling and running debug servers.
----@param dt number Nonnegative finite delta time in seconds.
+---Advances the debug clock/frame, performs auto sampling for an active capture, and updates all debug servers. dt defaults to 0; must be a finite number >= 0 or an error is raised.
+---@param dt? number Nonnegative finite delta time in seconds. Default 0.
 function lovex.debug.update(dt) end
 
----@return number
+---Returns the debug clock time in seconds (advanced by debug.update).
+---@return number time Debug clock time.
 function lovex.debug.getTime() end
 
----@return integer
+---Returns the debug frame counter (incremented by debug.update).
+---@return integer frame Debug frame counter.
 function lovex.debug.getFrame() end
 
----Starts a timed trace span.
----@param name string
----@param options? lovex.debug.TraceOptions
----@return lovex.debug.Span
+---Starts a timed trace span. name must be a non-empty string; options must be a table with only category/fields or an error is raised.
+---@param name string Non-empty span name.
+---@param options? lovex.debug.TraceOptions Optional category/fields.
+---@return lovex.debug.Span span Span handle to finish.
 function lovex.debug.beginSpan(name, options) end
 
----Calls fn inside a timed span and returns all results; records an error field on failure.
----@param name string
----@param options? lovex.debug.TraceOptions|fun(...: any): ...
----@param fn? fun(...: any): ...
----@param ... any
----@return ...
+---Calls fn inside a timed span and returns all results; records an error field on failure and rethrows. Accepts span(name, fn, ...) or span(name, options, fn, ...). name must be non-empty, options valid, fn a function.
+---@overload fun(name: string, fn: fun(...: any): ...): ...
+---@param name string Non-empty span name.
+---@param options? lovex.debug.TraceOptions|fun(...: any): ... Span options table or the function when no options are supplied.
+---@param fn? fun(...: any): ... Function to call when options are supplied.
+---@param ... any Arguments forwarded to fn.
+---@return ... results All results returned by fn.
 function lovex.debug.span(name, options, fn, ...) end
 
----Records an instant trace event.
----@param name string
----@param options? lovex.debug.TraceOptions
+---Records an instant trace event. name must be non-empty; options must be a table with only category/fields when provided.
+---@param name string Non-empty event name.
+---@param options? lovex.debug.TraceOptions Optional category/fields.
 function lovex.debug.event(name, options) end
 
----Registers a state provider sampled by captures and live inspection.
----@param name string
----@param fn fun(): any
----@param options? lovex.debug.ProviderOptions
+---Registers a state provider sampled by captures and live inspection. name must be non-empty, fn a function, options a valid table; duplicates raise errors.
+---@param name string Unique non-empty provider name.
+---@param fn fun(): any Callback returning the provider state.
+---@param options? lovex.debug.ProviderOptions Optional description/group.
 function lovex.debug.provide(name, fn, options) end
 
----@param name string
+---Removes a registered state provider. Raises for non-string names or unknown providers.
+---@param name string Registered provider name.
 function lovex.debug.unprovide(name) end
 
----Registers a live question callable from Lua, UI or the HTTP server.
----@param name string
----@param fn fun(args?: any): any
----@param options? lovex.debug.QuestionOptions
+---Registers a live question callable from Lua, UI or the HTTP server. name must be non-empty, fn a function, options a valid table; duplicates raise errors.
+---@param name string Unique non-empty question name.
+---@param fn fun(args?: any): ... Question callback; receives args or nil.
+---@param options? lovex.debug.QuestionOptions Optional description/args documentation.
 function lovex.debug.question(name, fn, options) end
 
----@param name string
+---Removes a registered question. Raises for non-string names or unknown questions.
+---@param name string Registered question name.
 function lovex.debug.unquestion(name) end
 
----Calls a registered question from Lua and returns its raw results.
----@param name string
----@param args? any
----@return ...
+---Calls a registered question from Lua and returns its raw results (all return values). Raises for unknown questions or callback errors.
+---@param name string Registered question name.
+---@param args? any Optional argument value passed to the callback.
+---@return ... results Raw callback results.
 function lovex.debug.ask(name, args) end
 
----Starts a state capture with an initial "start" snapshot.
----@param options? lovex.debug.CaptureOptions
----@return lovex.debug.Capture
+---Starts a state capture with an initial "start" snapshot. Raises when a capture is already active or options are invalid/unknown (including unknown provider names).
+---@param options? lovex.debug.CaptureOptions Optional capture options.
+---@return lovex.debug.Capture capture New active capture handle.
 function lovex.debug.startCapture(options) end
 
----Finishes the active capture without a reason.
----@param capture? lovex.debug.Capture
----@return lovex.debug.Capture
+---Finishes a capture: the passed capture handle when supplied, otherwise the active capture. Takes the final snapshot when capacity remains, stops recording and returns the handle (the passed one or a handle for the active capture). Raises when no capture is active or the capture is not active.
+---@param capture? lovex.debug.Capture Capture to finish; omit/nil to finish the active capture.
+---@return lovex.debug.Capture capture Finished capture handle.
 function lovex.debug.endCapture(capture) end
 
----@return boolean
+---Returns whether a debug capture is currently active/recording.
+---@return boolean capturing True when a capture is active.
 function lovex.debug.isCapturing() end
 
----@return lovex.debug.Capture|nil
+---Returns a handle to the active capture, or nil when none is active.
+---@return lovex.debug.Capture|nil capture Active capture, or nil.
 function lovex.debug.getActiveCapture() end
 
----@param id integer
----@return lovex.debug.Capture|nil
+---Finds a capture by id across ended captures and the active capture. id must be a positive integer or an error is raised. Returns nil when not found.
+---@param id integer Positive capture id.
+---@return lovex.debug.Capture|nil capture Capture handle, or nil.
 function lovex.debug.getCapture(id) end
 
----@return lovex.debug.CaptureSummary[]
+---Returns summaries for stored ended captures (oldest to newest) followed by the active capture summary when one is active.
+---@return lovex.debug.CaptureSummary[] captures Capture summary array.
 function lovex.debug.listCaptures() end
 
----@param id integer
----@return boolean removed
+---Removes a stored capture by id. id must be a positive integer; removing the active capture raises an error. Returns whether a stored capture was removed.
+---@param id integer Positive capture id.
+---@return boolean removed True when a stored capture was removed.
 function lovex.debug.removeCapture(id) end
 
----Records a breakpoint event and pauses at the caller when the REPL is enabled.
----@param label? string
----@param condition? boolean
+---Records a breakpoint trace event and log, and pauses at the caller when the REPL is enabled and can block. label must be a string; condition must be a boolean, and false returns early without recording or pausing.
+---@param label? string Optional breakpoint label.
+---@param condition? boolean Optional condition; false skips the breakpoint. Default true.
 function lovex.debug.breakpoint(label, condition) end
 
----@param enabled boolean
+---Sets whether debug.assert failure pauses in the REPL. Argument must be boolean (raises otherwise).
+---@param enabled boolean True to pause on failed assertions.
 function lovex.debug.setBreakOnAssert(enabled) end
 
----@param enabled boolean
+---Sets whether debug.error/debug.call errors pause in the REPL. Argument must be boolean (raises otherwise).
+---@param enabled boolean True to pause on errors.
 function lovex.debug.setBreakOnError(enabled) end
 
----Starts a loopback HTTP/JSON inspection server (desktop only; raises on web).
----@param settings? lovex.debug.ServerSettings
----@return lovex.debug.Server
+---Starts a loopback HTTP/JSON inspection server (desktop only; raises on web). Settings must be a valid table; raises on unknown fields, invalid/out-of-range values, invalid host/bind failures, or host "0.0.0.0" without allowRemote = true.
+---@param settings? lovex.debug.ServerSettings Optional server settings.
+---@return lovex.debug.Server server Running server handle.
 function lovex.debug.startServer(settings) end
 
 -- lovex.text -----------------------------------------------------------------------------
@@ -21915,14 +22178,14 @@ function lovex.debug.startServer(settings) end
 ---@field color? number[]|lovex.gui.imgui.Color Color table {r,g,b,a?} in 0..1; positional or named fields. Default white {1,1,1,1}.
 ---@field [string] any Extra table-style data preserved in rendered snapshots.
 
----Parameters for lovex.text.style.wave.
+---Parameters for lovex.text.style.wave. Must be a table when provided; unknown keys raise errors and values must be finite numbers.
 ---@class lovex.text.WaveParams
 ---@field amplitude? number Vertical amplitude in pixels; finite and >= 0. Default 2.
 ---@field wavelength? number Pixels per wave cycle; finite and > 0. Default 24.
 ---@field speed? number Wave cycles per second; finite. Default 1.
 ---@field phase? number Phase offset in radians; finite. Default 0.
 
----Parameters for lovex.text.style.shake.
+---Parameters for lovex.text.style.shake. Must be a table when provided; unknown keys raise errors and values must be finite numbers.
 ---@class lovex.text.ShakeParams
 ---@field amplitude? number Pixel offset range; finite and >= 0. Default 2.
 ---@field speed? number Shake ticks per second; finite and >= 0. Default 30.
@@ -21967,60 +22230,60 @@ function LovexRenderedText:height() end
 ---| "bot"
 ---| "botright"
 
----Draws all cached lines at (x, y) using the active love.graphics transform, color, shader, blend mode and scissor. An optional mode anchors the rendered.width by rendered:height() box at (x, y); default "topleft".
----@param x number
----@param y number
+---Draws all cached lines at (x, y) using the active love.graphics transform, color, shader, blend mode and scissor. Requires a created love.graphics module. x and y must be finite numbers; mode must be one of the DrawMode strings (invalid values raise errors). An optional mode anchors the rendered.width by rendered:height() box at (x, y); default "topleft".
+---@param x number Finite draw x.
+---@param y number Finite draw y.
 ---@param mode? lovex.text.DrawMode Anchor point within the rendered layout box. Default "topleft".
 function LovexRenderedText:draw(x, y, mode) end
 
----Returns a typewriter AnimatedText revealing characters at charsPerSec characters per second. Zero reveals the full text immediately for non-negative time.
+---Returns a typewriter AnimatedText revealing characters at charsPerSec characters per second. Zero reveals the full text immediately for non-negative time. charsPerSec must be a non-negative finite number or an error is raised.
 ---@param charsPerSec number Non-negative finite characters per second.
----@return lovex.text.AnimatedText animated
+---@return lovex.text.AnimatedText animated Typewriter animated text.
 function LovexRenderedText:typewriter(charsPerSec) end
 
 ---Callable time-driven text function returning a RenderedText for a finite time.
 ---@class lovex.text.AnimatedText
 local LovexAnimatedText = {}
 
----Calls the animated text with a time and returns the RenderedText for that time.
+---Calls the animated text with a time and returns the RenderedText for that time. time must be a finite number or an error is raised; errors from the underlying function propagate. Assigning fields raises an error.
 ---@param time number Finite time in seconds.
----@return lovex.text.RenderedText rendered
+---@return lovex.text.RenderedText rendered Rendered text for that time.
 function LovexAnimatedText:render(time) end
 
 ---@class lovex.text
 lovex.text = {}
 
----Wraps and styles a list of spans into a RenderedText. Each span is a list { text, style? }.
+---Wraps and styles a list of spans into a RenderedText. Each span is a list { text, style? }; extra entries/keys error. All spans must have valid UTF-8 strings and an optional style function/table. Raises when spans is not a table, width is not positive finite, lineGap is negative/non-finite, font is not a love.graphics.Font, align is unknown, or any span is malformed. Default style is opaque white; an empty span list produces zero lines and height 0.
 ---@param spans lovex.text.Span[] Styled spans concatenated before wrapping.
 ---@param width number Wrap width in pixels; positive finite.
 ---@param lineGap number Extra pixels between lines; finite and >= 0.
 ---@param font love.graphics.Font Font supplying size and metrics.
 ---@param align? lovex.text.Align Line alignment mode. Default "left".
----@return lovex.text.RenderedText rendered
+---@return lovex.text.RenderedText rendered Cached rendered text.
 function lovex.text.render(spans, width, lineGap, font, align) end
 
----Creates a custom AnimatedText from a Lua function time -> RenderedText.
----@param f fun(time: number): lovex.text.RenderedText
----@return lovex.text.AnimatedText animated
+---Creates a custom AnimatedText from a Lua function time -> RenderedText. Raises if f is not a function; errors from f or non-RenderedText returns raise when the animated text is called.
+---@param f fun(time: number): lovex.text.RenderedText Callback returning a RenderedText for finite time.
+---@return lovex.text.AnimatedText animated Callable animated text.
 function lovex.text.newAnimated(f) end
 
 ---Style factories. Each returns a style function f(text, x, y) drawing text at (x, y) using the active graphics state.
 ---@class lovex.text.style
 lovex.text.style = {}
 
----Returns a style drawing text with the given color multiplied by the active graphics color.
+---Returns a style drawing text with the given color multiplied by the active graphics color. Color must be a table with positional or named r/g/b/a components: r/g/b are required finite components in 0..1, alpha defaults to 1; invalid colors raise errors. The returned function raises for non-string text, non-finite x/y, or missing love.graphics when called.
 ---@param color number[]|lovex.gui.imgui.Color Color table {r,g,b,a?} in 0..1; positional or named.
----@return lovex.text.StyleFunction style
+---@return lovex.text.StyleFunction style Style function.
 function lovex.text.style.color(color) end
 
----Returns a per-character vertical sine wave style.
----@param params? lovex.text.WaveParams
----@return lovex.text.StyleFunction style
+---Returns a per-character vertical sine wave style using the active love.graphics font/color/time. Raises for non-table params, unknown fields, amplitude < 0, or wavelength <= 0; calling the style requires love.graphics and finite x/y.
+---@param params? lovex.text.WaveParams Optional wave parameters.
+---@return lovex.text.StyleFunction style Style function.
 function lovex.text.style.wave(params) end
 
----Returns a per-character deterministic shake style.
----@param params? lovex.text.ShakeParams
----@return lovex.text.StyleFunction style
+---Returns a per-character deterministic shake style using the active love.graphics font/color, time and seed. Raises for non-table params, unknown fields, or negative amplitude/speed; calling the style requires love.graphics and finite x/y.
+---@param params? lovex.text.ShakeParams Optional shake parameters.
+---@return lovex.text.StyleFunction style Style function.
 function lovex.text.style.shake(params) end
 
 return love
