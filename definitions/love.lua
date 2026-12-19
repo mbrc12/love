@@ -22286,4 +22286,402 @@ function lovex.text.style.wave(params) end
 ---@return lovex.text.StyleFunction style Style function.
 function lovex.text.style.shake(params) end
 
+
+---Native 3D prototype layer: right-handed, Y-up math; perspective/orthographic camera; custom 3D meshes; and an isolated depth/cull-aware render call. Coordinates use -Z as the camera's forward direction.
+---@class love3d
+love3d = {}
+
+---
+---3D math. Vec3 and Vec4 are the same native userdata types as lovex.math.Vec3 and lovex.math.Vec4.
+---@class love3d.math
+love3d.math = {}
+
+---Shared 3D vector constructor from lovex.math.
+---@type lovex.math.Vec3Constructor
+love3d.math.Vec3 = lovex.math.Vec3
+
+---Shared 4-component vector constructor from lovex.math.
+---@type lovex.math.Vec4Constructor
+love3d.math.Vec4 = lovex.math.Vec4
+
+---4x4 floating-point matrix. Values are immutable; operations return new Mat4 objects. Internal storage is column-major and vectors are multiplied on the left (M * v).
+---@class love3d.math.Mat4
+---@operator mul(love3d.math.Mat4): love3d.math.Mat4
+---@operator mul(lovex.math.Vec3): lovex.math.Vec3
+---@operator eq(love3d.math.Mat4): boolean
+local Love3dMat4 = {}
+
+---Returns an independent copy of this matrix.
+---@return love3d.math.Mat4 copy New matrix with the same elements.
+function Love3dMat4:clone() end
+
+---Returns the inverse of this matrix. Raises an error if the matrix is singular or contains non-finite values.
+---@return love3d.math.Mat4 inverse Inverted matrix.
+function Love3dMat4:inverse() end
+
+---Transforms a point (x, y, z, 1) and divides by w when w is non-zero. Accepts a Love3d Vec3 or a table {x, y, z} or {x, y, z} with numeric fields 1..3.
+---@param point lovex.math.Vec3|number[] Point to transform.
+---@return lovex.math.Vec3 transformed New transformed vector.
+function Love3dMat4:transformPoint(point) end
+
+---Transforms a direction (x, y, z, 0), ignoring translation. Accepts a Love3d Vec3 or a table of three numbers.
+---@param direction lovex.math.Vec3|number[] Direction to transform.
+---@return lovex.math.Vec3 transformed New transformed direction.
+function Love3dMat4:transformDirection(direction) end
+
+---Returns the 16 matrix elements in row-major order (four rows of four numbers), matching love.math.Transform:getMatrix.
+---@return number e1_1
+---@return number e1_2
+---@return number e1_3
+---@return number e1_4
+---@return number e2_1
+---@return number e2_2
+---@return number e2_3
+---@return number e2_4
+---@return number e3_1
+---@return number e3_2
+---@return number e3_3
+---@return number e3_4
+---@return number e4_1
+---@return number e4_2
+---@return number e4_3
+---@return number e4_4
+function Love3dMat4:getMatrix() end
+
+---Converts this matrix to a love.math.Transform that stores the same 4x4 matrix.
+---@return love.math.Transform transform New Transform containing this matrix.
+function Love3dMat4:toTransform() end
+
+---Static constructor table for love3d.math.Mat4. All constructors validate their numeric arguments and raise errors for non-finite or invalid values.
+---@class love3d.math.Mat4Constructor
+love3d.math.Mat4 = {}
+
+---Returns the identity matrix.
+---@return love3d.math.Mat4 matrix New identity matrix.
+function love3d.math.Mat4.identity() end
+
+---Returns a translation matrix. Accepts a Vec3/table or three finite numbers.
+---@param vector lovex.math.Vec3|number[] Translation vector.
+---@return love3d.math.Mat4 matrix New translation matrix.
+---@overload fun(x: number, y: number, z: number): love3d.math.Mat4
+function love3d.math.Mat4.translation(vector) end
+
+---Returns a scale matrix. Pass one finite number for uniform scale, or three finite numbers for per-axis scale.
+---@param x number Uniform scale or x-axis scale.
+---@param y? number Y-axis scale when three numbers are supplied.
+---@param z? number Z-axis scale when three numbers are supplied.
+---@return love3d.math.Mat4 matrix New scale matrix.
+function love3d.math.Mat4.scale(x, y, z) end
+
+---Returns a rotation matrix about the +X axis. Angle is in radians and the rotation is right-handed.
+---@param angle number Finite angle in radians.
+---@return love3d.math.Mat4 matrix New rotation matrix.
+function love3d.math.Mat4.rotationX(angle) end
+
+---Returns a rotation matrix about the +Y axis. Angle is in radians and the rotation is right-handed.
+---@param angle number Finite angle in radians.
+---@return love3d.math.Mat4 matrix New rotation matrix.
+function love3d.math.Mat4.rotationY(angle) end
+
+---Returns a rotation matrix about the +Z axis. Angle is in radians and the rotation is right-handed.
+---@param angle number Finite angle in radians.
+---@return love3d.math.Mat4 matrix New rotation matrix.
+function love3d.math.Mat4.rotationZ(angle) end
+
+---Returns a right-handed rotation matrix about an arbitrary non-zero axis.
+---@param axis lovex.math.Vec3|number[] Non-zero axis vector.
+---@param angle number Finite angle in radians.
+---@return love3d.math.Mat4 matrix New rotation matrix.
+function love3d.math.Mat4.axisAngle(axis, angle) end
+
+---Returns a right-handed OpenGL-style perspective projection matrix with clip-space Z in [-1, 1]. fov is vertical field of view in radians and must be in (0, pi); aspect must be positive; near must be positive; far must be greater than near.
+---@param fov number Vertical field of view in radians, in (0, pi).
+---@param aspect number Positive aspect ratio.
+---@param near number Positive near plane distance.
+---@param far number Far plane distance greater than near.
+---@return love3d.math.Mat4 matrix New perspective projection matrix.
+function love3d.math.Mat4.perspective(fov, aspect, near, far) end
+
+---Returns an orthographic projection matrix with clip-space Z in [-1, 1]. Requires right > left, top > bottom, and far > near; all values must be finite.
+---@param left number Left plane coordinate.
+---@param right number Right plane coordinate, greater than left.
+---@param bottom number Bottom plane coordinate.
+---@param top number Top plane coordinate, greater than bottom.
+---@param near number Near plane coordinate.
+---@param far number Far plane coordinate, greater than near.
+---@return love3d.math.Mat4 matrix New orthographic projection matrix.
+function love3d.math.Mat4.orthographic(left, right, bottom, top, near, far) end
+
+---Returns a right-handed look-at view matrix. eye, target, and up must be finite vectors; eye and target must differ; up must be non-zero and not parallel to the view direction. Raises on invalid input.
+---@param eye lovex.math.Vec3|number[] Camera position.
+---@param target lovex.math.Vec3|number[] Point the camera looks at.
+---@param up lovex.math.Vec3|number[] Up direction.
+---@return love3d.math.Mat4 matrix New view matrix.
+function love3d.math.Mat4.lookAt(eye, target, up) end
+
+---Identity matrix constructor shortcut.
+---@return love3d.math.Mat4 matrix
+function love3d.math.identity() end
+
+---Translation matrix constructor shortcut.
+---@param vector lovex.math.Vec3|number[]
+---@return love3d.math.Mat4 matrix
+---@overload fun(x: number, y: number, z: number): love3d.math.Mat4
+function love3d.math.translation(vector) end
+
+---Scale matrix constructor shortcut.
+---@param x number
+---@param y? number
+---@param z? number
+---@return love3d.math.Mat4 matrix
+function love3d.math.scale(x, y, z) end
+
+---Rotation about +X constructor shortcut.
+---@param angle number
+---@return love3d.math.Mat4 matrix
+function love3d.math.rotationX(angle) end
+
+---Rotation about +Y constructor shortcut.
+---@param angle number
+---@return love3d.math.Mat4 matrix
+function love3d.math.rotationY(angle) end
+
+---Rotation about +Z constructor shortcut.
+---@param angle number
+---@return love3d.math.Mat4 matrix
+function love3d.math.rotationZ(angle) end
+
+---Axis-angle rotation constructor shortcut.
+---@param axis lovex.math.Vec3|number[]
+---@param angle number
+---@return love3d.math.Mat4 matrix
+function love3d.math.axisAngle(axis, angle) end
+
+---Perspective projection constructor shortcut.
+---@param fov number
+---@param aspect number
+---@param near number
+---@param far number
+---@return love3d.math.Mat4 matrix
+function love3d.math.perspective(fov, aspect, near, far) end
+
+---Orthographic projection constructor shortcut.
+---@param left number
+---@param right number
+---@param bottom number
+---@param top number
+---@param near number
+---@param far number
+---@return love3d.math.Mat4 matrix
+function love3d.math.orthographic(left, right, bottom, top, near, far) end
+
+---Look-at view matrix constructor shortcut.
+---@param eye lovex.math.Vec3|number[]
+---@param target lovex.math.Vec3|number[]
+---@param up lovex.math.Vec3|number[]
+---@return love3d.math.Mat4 matrix
+function love3d.math.lookAt(eye, target, up) end
+
+---
+---Perspective camera options.
+---@class love3d.camera.PerspectiveOptions
+---@field fov? number Vertical field of view in radians, in (0, pi). Default pi/3.
+---@field aspect? number Positive aspect ratio. Default current graphics pixel width / pixel height (or 1).
+---@field near? number Positive near plane. Default 0.1.
+---@field far? number Far plane greater than near. Default 1000.
+---@field position? lovex.math.Vec3|number[] Camera world position. Default (0, 0, 3).
+---@field target? lovex.math.Vec3|number[] Camera target. Default (0, 0, 0).
+---@field up? lovex.math.Vec3|number[] Up vector, non-zero and not parallel to view direction. Default (0, 1, 0).
+
+---Orthographic camera options.
+---@class love3d.camera.OrthographicOptions
+---@field left? number Left plane. Default -2.
+---@field right? number Right plane. Default 2.
+---@field bottom? number Bottom plane. Default -1.5.
+---@field top? number Top plane. Default 1.5.
+---@field near? number Near plane. Default 0.1.
+---@field far? number Far plane greater than near. Default 100.
+---@field position? lovex.math.Vec3|number[] Camera world position. Default (0, 0, 3).
+---@field target? lovex.math.Vec3|number[] Camera target. Default (0, 0, 0).
+---@field up? lovex.math.Vec3|number[] Up vector. Default (0, 1, 0).
+
+---3D camera with perspective or orthographic projection. Position/target/up map to a right-handed view matrix looking down -Z.
+---@class love3d.camera.Camera
+local Love3dCamera = {}
+
+---Returns the camera view matrix.
+---@return love3d.math.Mat4 view
+function Love3dCamera:getView() end
+
+---Returns the camera projection matrix.
+---@return love3d.math.Mat4 projection
+function Love3dCamera:getProjection() end
+
+---Returns projection * view.
+---@return love3d.math.Mat4 matrix
+function Love3dCamera:getViewProjection() end
+
+---Returns a copy of the camera position.
+---@return lovex.math.Vec3 position
+function Love3dCamera:getPosition() end
+
+---Returns a copy of the camera target.
+---@return lovex.math.Vec3 target
+function Love3dCamera:getTarget() end
+
+---Returns a copy of the camera up vector.
+---@return lovex.math.Vec3 up
+function Love3dCamera:getUp() end
+
+---Returns the vertical field of view in radians. Raises for an orthographic camera.
+---@return number fov
+function Love3dCamera:getFov() end
+
+---Returns the aspect ratio for a perspective camera or (right - left) / (top - bottom) for an orthographic camera.
+---@return number aspect
+function Love3dCamera:getAspect() end
+
+---Returns the near plane distance/value.
+---@return number near
+function Love3dCamera:getNear() end
+
+---Returns the far plane distance/value.
+---@return number far
+function Love3dCamera:getFar() end
+
+---Sets position, target, and optionally up, then updates matrices. Returns self. Raises if vectors are invalid or degenerate.
+---@param eye lovex.math.Vec3|number[] Camera position.
+---@param target lovex.math.Vec3|number[] Look target.
+---@param up? lovex.math.Vec3|number[] Up vector; defaults to the current up vector.
+---@return love3d.camera.Camera self
+function Love3dCamera:lookAt(eye, target, up) end
+
+---Moves the camera while keeping the current target and up. Position must differ from target. Returns self.
+---@param position lovex.math.Vec3|number[] New position.
+---@return love3d.camera.Camera self
+function Love3dCamera:setPosition(position) end
+
+---Changes the look target while keeping position and up. Target must differ from position. Returns self.
+---@param target lovex.math.Vec3|number[] New target.
+---@return love3d.camera.Camera self
+function Love3dCamera:setTarget(target) end
+
+---Switches to perspective projection with validated fov/aspect/near/far. Returns self.
+---@param fov number Vertical field of view in radians, in (0, pi).
+---@param aspect number Positive aspect ratio.
+---@param near number Positive near plane.
+---@param far number Far plane greater than near.
+---@return love3d.camera.Camera self
+function Love3dCamera:setPerspective(fov, aspect, near, far) end
+
+---Switches to orthographic projection with validated bounds. Returns self.
+---@param left number
+---@param right number
+---@param bottom number
+---@param top number
+---@param near number
+---@param far number
+---@return love3d.camera.Camera self
+function Love3dCamera:setOrthographic(left, right, bottom, top, near, far) end
+
+---Sets perspective aspect ratio (positive finite). Raises for an orthographic camera. Returns self.
+---@param aspect number Positive aspect ratio.
+---@return love3d.camera.Camera self
+function Love3dCamera:setAspect(aspect) end
+
+---Projects a world point into a y-down pixel viewport. Returns pixel x, y, and NDC z, or nil when the point is behind the camera (clip w <= 0). width and height default to current graphics pixel dimensions and must be supplied together; both must be positive finite numbers.
+---@param point lovex.math.Vec3|number[] World point.
+---@param width? number Viewport width in pixels.
+---@param height? number Viewport height in pixels.
+---@return number|nil x Pixel x.
+---@return number|nil y Pixel y.
+---@return number|nil z NDC depth.
+function Love3dCamera:worldToScreen(point, width, height) end
+
+---Builds a world-space ray from a y-down pixel coordinate. Returns origin (near-plane point) and a normalized direction pointing into the scene. x/y must lie inside the viewport and width/height default to graphics pixel dimensions; invalid or non-invertible views raise errors.
+---@param x number Pixel x.
+---@param y number Pixel y.
+---@param width? number Viewport width in pixels.
+---@param height? number Viewport height in pixels.
+---@return lovex.math.Vec3 origin Ray origin on the near plane.
+---@return lovex.math.Vec3 direction Normalized ray direction.
+function Love3dCamera:screenToRay(x, y, width, height) end
+
+---Camera constructors.
+---@class love3d.camera
+love3d.camera = {}
+
+---Creates a perspective camera from an optional options table. Accepted keys are fov, aspect, near, far, position, target, and up; unknown keys and invalid values raise errors.
+---@param options? love3d.camera.PerspectiveOptions
+---@return love3d.camera.Camera camera
+function love3d.camera.newPerspective(options) end
+
+---Creates an orthographic camera from an optional options table. Accepted keys are left, right, bottom, top, near, far, position, target, and up; unknown keys and invalid values raise errors.
+---@param options? love3d.camera.OrthographicOptions
+---@return love3d.camera.Camera camera
+function love3d.camera.newOrthographic(options) end
+
+---
+---CPU/GPU 3D triangle mesh with position, normal, texture coordinate, and white vertex color attributes. GPU resources are created lazily for the current graphics generation.
+---@class love3d.mesh.Mesh
+local Love3dMesh = {}
+
+---Returns the number of vertices in the mesh.
+---@return integer count
+function Love3dMesh:getVertexCount() end
+
+---Returns the number of triangle indices in the mesh.
+---@return integer count
+function Love3dMesh:getIndexCount() end
+
+---Returns the axis-aligned bounds of the mesh vertices as minx, miny, minz, maxx, maxy, maxz.
+---@return number minX
+---@return number minY
+---@return number minZ
+---@return number maxX
+---@return number maxY
+---@return number maxZ
+function Love3dMesh:getBounds() end
+
+---Mesh constructors.
+---@class love3d.mesh
+love3d.mesh = {}
+
+---Creates a triangle mesh from an array of vertex tables and an optional 1-based triangle index array. Each vertex table supplies {x, y, z} and optional {nx=0, ny=0, nz=1, u=0, v=0} at positions 4..8; all supplied components must be finite. When indices are omitted, vertices must be in triangle-list order with count divisible by 3. Indices must be positive integers within vertex range and a non-empty multiple of 3. Raises on invalid input.
+---@param vertices number[][] Array of vertex component arrays.
+---@param indices? integer[] Optional 1-based triangle index list.
+---@return love3d.mesh.Mesh mesh
+function love3d.mesh.new(vertices, indices) end
+
+---Creates a centered triangle-list box mesh with six faces, 24 vertices, and 36 indices. width, height, and depth default to 1 and must be positive finite numbers. Normals face outward and vertex color is white.
+---@param width? number Box X size. Default 1.
+---@param height? number Box Y size. Default 1.
+---@param depth? number Box Z size. Default 1.
+---@return love3d.mesh.Mesh mesh
+function love3d.mesh.newBox(width, height, depth) end
+
+---
+---Draw options for love3d.render.draw.
+---@class love3d.render.DrawOptions
+---@field transform? love3d.math.Mat4 Model matrix applied before the camera view. Default identity; must be finite.
+---@field texture? love.graphics.Texture Optional texture sampled through MainTex; defaults to white.
+---@field color? number[] Optional RGB or RGBA tint of 3 or 4 finite numbers in [0, 1]. Default white opaque.
+---@field shader? love.graphics.Shader Optional custom shader instead of the built-in standard lit shader. The shader receives TransformMatrix and ProjectionMatrix through love's per-draw builtins.
+---@field lit? boolean Enables built-in directional lighting. Default true. Ignored with a custom shader.
+---@field lightDirection? lovex.math.Vec3|number[] Direction from the surface toward the light; non-zero finite vector, normalized internally. Default (0.5, 0.8, 0.6).
+---@field ambient? number Ambient term in [0, 1] for built-in lighting. Default 0.25.
+---@field depthWrite? boolean Whether fragments write depth. Default true. Requires a depth-enabled main window or depth-enabled active Canvas.
+---@field cullMode? "none"|"back"|"front" Mesh face culling mode. Default "back".
+
+---3D rendering call.
+---@class love3d.render
+love3d.render = {}
+
+---Draws a mesh with the camera's view/projection and a scoped graphics state. Saves and restores all graphics state, clears scissor/stencil/wireframe, uses lequal depth testing, CCW winding, alpha-multiplied blend, and either the built-in standard lit shader or options.shader. The active target must have a depth buffer when depthWrite is true. Raises for unknown options or invalid values and restores state even on failure.
+---@param mesh love3d.mesh.Mesh Mesh to draw.
+---@param camera love3d.camera.Camera Camera supplying view/projection.
+---@param options? love3d.render.DrawOptions Draw options.
+function love3d.render.draw(mesh, camera, options) end
+
+
 return love

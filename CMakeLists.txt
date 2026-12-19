@@ -918,6 +918,25 @@ target_link_libraries(love_lovex PUBLIC
 # RapidJSON is header-only; it lives under src/libraries, which is already on the include path.
 
 #
+# love3d: native 3D prototype modules
+#
+
+add_library(love_love3d STATIC
+	src/modules/love3d/LuaProtect.h
+	src/modules/love3d/Math.h
+	src/modules/love3d/Math.cpp
+	src/modules/love3d/Camera.h
+	src/modules/love3d/Camera.cpp
+	src/modules/love3d/Mesh.h
+	src/modules/love3d/Mesh.cpp
+	src/modules/love3d/Render.cpp
+)
+target_link_libraries(love_love3d PUBLIC
+	lovedep::Lua
+	love_lovex
+)
+
+#
 # love.mouse
 #
 
@@ -2025,6 +2044,7 @@ set(LIBLOVE_DEPENDENCIES
 	love_image
 	love_joystick
 	love_keyboard
+	love_love3d
 	love_lovex
 	love_math
 	love_mouse

@@ -19,6 +19,7 @@ Vec3 *checkVec3(lua_State *L, int idx);
 Vec4 *checkVec4(lua_State *L, int idx);
 
 bool isVec2(lua_State *L, int idx);
+bool isVec3(lua_State *L, int idx);
 
 } // lovex
 } // love

@@ -870,6 +870,7 @@ Vec2 *checkVec2(lua_State *L, int idx) { return check<2>(L, idx); }
 Vec3 *checkVec3(lua_State *L, int idx) { return check<3>(L, idx); }
 Vec4 *checkVec4(lua_State *L, int idx) { return check<4>(L, idx); }
 bool isVec2(lua_State *L, int idx) { return isVec<2>(L, idx); }
+bool isVec3(lua_State *L, int idx) { return isVec<3>(L, idx); }
 
 extern "C" int luaopen_lovex_math(lua_State *L)
 {
