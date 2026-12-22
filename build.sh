@@ -5,7 +5,7 @@
 #   ./build.sh desktop             same
 #   ./build.sh run [game]          run a game folder (default ./demos)
 #   ./build.sh web <game> [out]    package a game as an HTML5 page
-#   ./build.sh smoke [desktop|tiled|aabb|viewport|input|util|array|json|gui|imgui|render|tween|post|debug|graphics|sprite|anim|text|love3d|web|both]   run smoke checks
+#   ./build.sh smoke [desktop|tiled|aabb|viewport|input|util|array|json|gui|imgui|render|tween|post|debug|graphics|sprite|anim|text|web|both]   run smoke checks
 #
 # Artifacts, all of them in ./build/:
 #   build/love            the engine, runs against this machine's Homebrew libraries
@@ -258,17 +258,6 @@ smoke() {
         echo "LOVEX_TEXT_TEST_OK"
     }
 
-    smoke_love3d() {
-        echo "== love3d: math, camera, mesh and render core"
-        local out
-        if ! out="$(timeout 30 "$stage/love" --quit-on-error "$src/tests/love3d-core" 2>&1)"; then
-            echo "$out" >&2
-            fail "love3d core integration test failed"
-        fi
-        [[ "$out" == *LOVE3D_CORE_TEST_OK* ]] || fail "love3d core test did not finish"
-        echo "LOVE3D_CORE_TEST_OK"
-    }
-
     smoke_array() {
         echo "== lovex.array: typed, bool and vector arrays"
         local out
@@ -381,14 +370,13 @@ smoke() {
         render) smoke_render_draw; smoke_render_screen ;;
         render-draw) smoke_render_draw ;;
         render-screen) smoke_render_screen ;;
-        love3d) smoke_love3d ;;
         array) smoke_array ;;
         json) smoke_json ;;
         imgui|gui-imgui) smoke_gui_imgui ;;
         gui-simple|simple) smoke_gui_simple ;;
         gui) smoke_gui_imgui; smoke_gui_simple ;;
         web) smoke_web ;;
-        both) smoke_desktop; smoke_tiled; smoke_aabb; smoke_viewport; smoke_input; smoke_util; smoke_tween; smoke_post; smoke_debug; smoke_graphics; smoke_sprite; smoke_anim; smoke_text; smoke_love3d; smoke_render_draw; smoke_render_screen; smoke_array; smoke_json; smoke_gui_imgui; smoke_gui_simple; smoke_web ;;
+        both) smoke_desktop; smoke_tiled; smoke_aabb; smoke_viewport; smoke_input; smoke_util; smoke_tween; smoke_post; smoke_debug; smoke_graphics; smoke_sprite; smoke_anim; smoke_text; smoke_render_draw; smoke_render_screen; smoke_array; smoke_json; smoke_gui_imgui; smoke_gui_simple; smoke_web ;;
         *) usage; exit 1 ;;
     esac
 

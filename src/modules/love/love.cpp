@@ -178,10 +178,6 @@ extern "C"
 	extern int luaopen_lovex_graphics(lua_State*);
 	extern int luaopen_lovex_text(lua_State*);
 	extern int luaopen_lovex_debug(lua_State*);
-	extern int luaopen_love3d_math(lua_State*);
-	extern int luaopen_love3d_camera(lua_State*);
-	extern int luaopen_love3d_mesh(lua_State*);
-	extern int luaopen_love3d_render(lua_State*);
 	extern int luaopen_love_nogame(lua_State*);
 	extern int luaopen_love_widgets(lua_State*);
 	extern int luaopen_love_arg(lua_State*);
@@ -574,11 +570,6 @@ int luaopen_love(lua_State *L)
 	love::luax_preload(L, luaopen_lovex_graphics, "lovex.graphics");
 	love::luax_preload(L, luaopen_lovex_text, "lovex.text");
 	love::luax_preload(L, luaopen_lovex_debug, "lovex.debug");
-	// Native 3D math, camera, mesh, and renderer modules.
-	love::luax_preload(L, luaopen_love3d_math, "love3d.math");
-	love::luax_preload(L, luaopen_love3d_camera, "love3d.camera");
-	love::luax_preload(L, luaopen_love3d_mesh, "love3d.mesh");
-	love::luax_preload(L, luaopen_love3d_render, "love3d.render");
 	love::luax_require(L, "lovex.math");
 	lua_pop(L, 1);
 	love::luax_require(L, "lovex.aabb");
@@ -612,14 +603,6 @@ int luaopen_love(lua_State *L)
 	love::luax_require(L, "lovex.text");
 	lua_pop(L, 1);
 	love::luax_require(L, "lovex.debug");
-	lua_pop(L, 1);
-	love::luax_require(L, "love3d.math");
-	lua_pop(L, 1);
-	love::luax_require(L, "love3d.camera");
-	lua_pop(L, 1);
-	love::luax_require(L, "love3d.mesh");
-	lua_pop(L, 1);
-	love::luax_require(L, "love3d.render");
 	lua_pop(L, 1);
 
 	// Set version information.
