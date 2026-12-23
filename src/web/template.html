@@ -9,6 +9,7 @@
 
         <title>{{{ TITLE }}}</title>
 
+        <link rel="icon" href="data:,">
         <!-- Load custom style sheet -->
         <link rel="stylesheet" type="text/css" href="theme/love.css">
     </head>
@@ -101,6 +102,8 @@
                         }
                         canvas.style.setProperty("--canvas-width", frameWidth + "px");
                         canvas.style.setProperty("--canvas-height", frameHeight + "px");
+                        container.style.setProperty("--canvas-width", frameWidth + "px");
+                        container.style.setProperty("--canvas-height", frameHeight + "px");
                     }
                     return;
                 }
@@ -122,6 +125,8 @@
                 var scale = maxScale >= 1 ? Math.floor(maxScale) : maxScale;
                 canvas.style.setProperty("--canvas-width", (width * scale / dpr) + "px");
                 canvas.style.setProperty("--canvas-height", (height * scale / dpr) + "px");
+                container.style.setProperty("--canvas-width", (width * scale / dpr) + "px");
+                container.style.setProperty("--canvas-height", (height * scale / dpr) + "px");
             }
 
             // SDL changes the canvas dimensions when it creates or resizes a window.
@@ -193,22 +198,28 @@
                 }
 
                 progress_bar.style.width = (ratio * 100) + '%';
-                drawMessage(text);
+                drawMessage('Loading... (' + Math.round(ratio * 100) + '%)');
             }
 
             function onException(exception_message) {
-                canvas.remove();
                 console.log(exception_message);
                 alert('An error has occurred:\n' + exception_message + '\n\nSee JavaScript console.')
 
                 drawMessage('An error has occurred, see JavaScript console');
-                Module.setStatus = function(text) {
-                    if (text) Module.printErr('[post-exception status] ' + text);
-                };
+                if (typeof Module !== "undefined" && Module) {
+                    Module.setStatus = function(text) {
+                        if (text) Module.printErr('[post-exception status] ' + text);
+                    };
+                }
             }
 
             window.onerror = function(message) {
+                // Cross-origin or browser-extension errors arrive as a generic
+                // "Script error." They must not replace the canvas or stop
+                // LÖVE from initializing.
+                if (message === "Script error.") return false;
                 onException(message);
+                return false;
             };
         </script>
 

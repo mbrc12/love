@@ -3,9 +3,9 @@ html, body {
     height: 100%;
     margin: 0;
     overflow: hidden;
-    background: #000;
-    color: #ea316e;
-    font-family: sans-serif;
+    background: #050308;
+    color: #f6eadf;
+    font-family: "Iowan Old Style", Baskerville, "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
 }
 
 .love-desktop-frame {
@@ -15,19 +15,19 @@ html, body {
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    background: #000;
+    background: radial-gradient(circle at 50% 42%, #1c1019 0%, #08050a 58%, #030204 100%);
 }
 
 .love-desktop-frame:fullscreen {
     width: 100%;
     height: 100%;
-    background: #000;
+    background: radial-gradient(circle at 50% 42%, #1c1019 0%, #08050a 58%, #030204 100%);
 }
 
 .love-desktop-frame:-webkit-full-screen {
     width: 100%;
     height: 100%;
-    background: #000;
+    background: radial-gradient(circle at 50% 42%, #1c1019 0%, #08050a 58%, #030204 100%);
 }
 
 #canvas {
@@ -48,11 +48,62 @@ html, body {
     position: absolute;
     top: 50%;
     left: 50%;
-    width: 90%;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: clamp(8px, calc(var(--canvas-height, 100vh) * 0.035), 14px);
+    width: min(420px, max(0px, calc(var(--canvas-width, 100vw) - 16px)));
+    max-height: max(0px, calc(var(--canvas-height, 100vh) - 16px));
+    overflow: hidden;
     transform: translate(-50%, -50%);
     text-align: center;
     pointer-events: none;
 }
 
-#progress-border { border: 1px solid #ea316e; }
-#progress-bar { width: 0%; height: 16px; background: #ea316e; }
+#message {
+    max-width: 100%;
+    font-size: clamp(11px, calc(var(--canvas-width, 100vw) * 0.045), 18px);
+    line-height: 1.25;
+    font-style: italic;
+    letter-spacing: 0.07em;
+    color: #f7ebe0;
+    text-shadow: 0 2px 14px rgba(255, 150, 125, 0.25);
+}
+
+#progress-border {
+    box-sizing: border-box;
+    width: min(260px, calc(var(--canvas-width, 100vw) * 0.7), 100%);
+    max-width: 100%;
+    height: 14px;
+    padding: 1px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 228, 214, 0.12);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.65), 0 0 18px rgba(255, 105, 150, 0.1);
+}
+
+#progress-bar {
+    position: relative;
+    width: 0%;
+    height: 100%;
+    overflow: hidden;
+    border-radius: inherit;
+    background: linear-gradient(90deg, #ff5c8a 0%, #ff9e70 52%, #ffe08a 100%);
+    box-shadow: 0 0 10px rgba(255, 120, 130, 0.55);
+    transition: width 180ms ease-out;
+}
+
+#progress-bar::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.35) 50%, transparent 80%);
+    transform: translateX(-100%);
+    animation: loader-shimmer 1.8s ease-in-out infinite;
+}
+
+@keyframes loader-shimmer {
+    to { transform: translateX(100%); }
+}
