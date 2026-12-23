@@ -795,31 +795,27 @@ bool World::bvhRaycast(double ox, double oy, double dx, double dy, double limit,
 	return true;
 }
 
-void World::queryBody(Body *body, double dx, double dy, bool useMask, uint32_t mask,
+void World::sweepBox(const Aabb &box, double dx, double dy, uint32_t mask, const Body *ignore,
 	std::vector<SweepHit> &out)
 {
 	out.clear();
-	if (body->isDestroyed() || !body->attached || !body->enabled)
-		return;
-
-	uint32_t movingMask = useMask ? mask : body->mask;
 
 	beginQuery();
 	scratch.clear();
 	if (broadphase == Broadphase::Grid)
-		gather(sweptBounds(body->box, dx, dy), scratch);
+		gather(sweptBounds(box, dx, dy), scratch);
 	else
-		bvhGatherSwept(body->box, dx, dy, scratch);
+		bvhGatherSwept(box, dx, dy, scratch);
 
 	for (Body *other : scratch)
 	{
-		if (other == body || other->destroyed || !other->enabled)
+		if (other == ignore || other->destroyed || !other->enabled)
 			continue;
-		if ((movingMask & other->layer) == 0)
+		if ((mask & other->layer) == 0)
 			continue;
 
 		AabbSweepResult result;
-		if (!aabbSweepDetailed(body->box, other->box, dx, dy, result))
+		if (!aabbSweepDetailed(box, other->box, dx, dy, result))
 			continue;
 
 		SweepHit hit;
@@ -827,8 +823,8 @@ void World::queryBody(Body *body, double dx, double dy, bool useMask, uint32_t m
 		hit.time = result.time;
 		hit.nx = result.nx;
 		hit.ny = result.ny;
-		hit.x = body->box.x + dx * result.time;
-		hit.y = body->box.y + dy * result.time;
+		hit.x = box.x + dx * result.time;
+		hit.y = box.y + dy * result.time;
 		hit.overlapX = result.overlapX;
 		hit.overlapY = result.overlapY;
 		hit.overlapMinX = result.overlapMinX;
@@ -846,6 +842,23 @@ void World::queryBody(Body *body, double dx, double dy, bool useMask, uint32_t m
 			return a.time < b.time;
 		return a.body->serial < b.body->serial;
 	});
+}
+
+void World::sweepBody(Body *body, double dx, double dy, bool useMask, uint32_t mask,
+	std::vector<SweepHit> &out)
+{
+	out.clear();
+	if (body->isDestroyed() || !body->attached || !body->enabled)
+		return;
+
+	uint32_t movingMask = useMask ? mask : body->mask;
+	sweepBox(body->box, dx, dy, movingMask, body, out);
+}
+
+void World::sweep(const Aabb &box, double dx, double dy, uint32_t mask,
+	std::vector<SweepHit> &out)
+{
+	sweepBox(box, dx, dy, mask, nullptr, out);
 }
 
 void World::query(const Aabb &box, uint32_t mask, std::vector<Body *> &out)

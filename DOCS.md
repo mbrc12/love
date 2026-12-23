@@ -298,7 +298,7 @@ local bvh = lovex.aabb.newWorld("bvh")
 local wall = world:newBody(AABB(32, 0, 16, 16), { layer = 1, mask = 2 })
 local body = world:newBody(AABB(0, 2, 12, 12), { layer = 2, mask = 1 })
 
-local hits = body:query(Vec2(40, 0))     -- all swept contacts, sorted by time
+local hits = body:sweep(Vec2(40, 0))     -- all swept contacts, sorted by time
 local first = lovex.aabb.mergeEarliest(hits) -- optional convenience summary
 local nearby = world:query(AABB(0, 0, 64, 64), 1)
 local hitBody, normal, time = world:raycast(Vec2(0, 5), Vec2(1, 0), 200, 1)
@@ -308,11 +308,12 @@ local hitBody, normal, time = world:raycast(Vec2(0, 5), Vec2(1, 0), 200, 1)
 - Grid settings are per-world only: `cellSize = 64`, `largeBodyMinCells = 64`, `longPathMinCells = 256` (positive integers up to 1e9). BVH ignores grid tuning. Default mode is `"grid"`.
 - `world:newBody(box, { layer?, mask?, enabled? })`: defaults `layer = 1`, `mask = 0xFFFFFFFF` (all 32 bits), `enabled = true`; unknown option keys are ignored. `layer`/`mask` are integers cast to 32 bits; `enabled` must be boolean.
 - **Keep every returned Body referenced from Lua.** Collecting its userdata detaches and removes it from the world.
-- Bodies: `isEnabled()`, `setEnabled(bool)`, `getBox()`, `getPosition()`, `getCenter()`, `getSize()`, `setPosition(pos|x,y)`, `setCenter(center|x,y)`, `setBox(box)`, `query(displacement, mask?)`, `destroy()`, `isDestroyed()`. Mutations reindex the broadphase. Destroyed bodies reject methods and field writes except `isDestroyed()`/`destroy()`.
+- Bodies: `isEnabled()`, `setEnabled(bool)`, `getBox()`, `getPosition()`, `getCenter()`, `getSize()`, `setPosition(pos|x,y)`, `setCenter(center|x,y)`, `setBox(box)`, `sweep(displacement, mask?)`, `destroy()`, `isDestroyed()`. Mutations reindex the broadphase. Destroyed bodies reject methods and field writes except `isDestroyed()`/`destroy()`.
 - Fields `body.layer`, `body.mask`, `body.userdata` are read/write (integers and any Lua value or nil for userdata). Disabled bodies are skipped as query targets; disabled moving bodies return no hits.
-- `world:query(box, mask?) -> Body[]`: matches enabled bodies with `body.layer & mask ~= 0`; default `mask` is all 32 bits. Result order comes from the broadphase (unspecified).
+- `world:query(box, mask?) -> Body[]`: static overlap query matching enabled bodies with `body.layer & mask ~= 0`; default `mask` is all 32 bits. Result order comes from the broadphase (unspecified). Use `world:sweep` for moving-box contacts.
 - `world:raycast(origin, direction, limit?, mask?) -> Body?, Vec2?, number?`: returns nearest hit body, entry face normal, and displacement fraction/time; `limit` defaults to 1.0, `mask` defaults to all 32 bits; returns `nil` when no body matches.
-- `body:query(displacement, mask?) -> SweepHit[]`: non-mutating swept query returning **every** body whose closed boxes intersect during displacement, sorted by `(time, internal creation serial)`. Initial touches and overlaps are reported at time 0. Optional `mask` overrides only the moving body's mask; other bodies' masks do not filter queries, only their `layer` does.
+- `body:sweep(displacement, mask?) -> SweepHit[]`: non-mutating swept query returning **every** body whose closed boxes intersect during displacement, sorted by `(time, internal creation serial)`. Initial touches and overlaps are reported at time 0. Optional `mask` overrides only the moving body's mask; other bodies' masks do not filter queries, only their `layer` does.
+- `world:sweep(box, displacement, mask?) -> SweepHit[]`: stateless sweep for an arbitrary box that is not inserted into the world. Uses `mask` (default all 32 bits) against other bodies' layers, returns the same sorted `SweepHit` records, and never mutates the world or inserts a temporary body. `position` is the swept box's top-left at each hit time.
 - Each `SweepHit` has `body`, `time` (displacement fraction 0..1), `normal?` (nil for corner or started-overlap contacts), `position` (moving body top-left at time), `overlapX`, `overlapY`, projected world-space interval endpoints `overlapMinX`/`overlapMaxX` and `overlapMinY`/`overlapMaxY` (equal contact coordinates when that overlap length is 0), and `startedOverlapping`.
 - `lovex.aabb.mergeEarliest(hits, timeDelta?) -> MergedSweepHit?`: optional convenience summary of hits with `time <= minTime + timeDelta` (default `1e-9` in displacement-fraction units; `0` means exact earliest; negative or non-finite `timeDelta` errors). Empty input returns nil. Each hit needs `time`, `position` (Vec2), `overlapX`, `overlapY` (finite non-negative numbers); optional `normal` (Vec2 or nil) and `startedOverlapping` (boolean) are validated. Result fields: `time`, `position` (earliest hit), `commonNormal?` (only when every clustered hit has the same non-nil face normal; nil if any corner/overlap or normals disagree), `overlapX`/`overlapY` (sum of clustered hits' overlap lengths), `startedOverlapping` (any cluster hit), and `hits` (clustered originals). It does not choose physics or move bodies.
 - Geometry/query only: `world:move`, slide logic, and `MoveSettings`/`Hit` do not exist. Applications choose movement response from `SweepHit[]`.
@@ -1088,7 +1089,7 @@ end
 
 ### Collision movement with AABB
 
-`lovex.aabb` no longer owns sliding; games implement movement/response from `body:query`.
+`lovex.aabb` no longer owns sliding; games implement movement/response from `body:sweep`.
 
 ```lua
 local world = lovex.aabb.newWorld("bvh")
@@ -1099,7 +1100,7 @@ local function moveAndSlide(body, displacement)
     local remaining = displacement
     for _ = 1, 8 do
         if remaining.x == 0 and remaining.y == 0 then return end
-        local hits = body:query(remaining)
+        local hits = body:sweep(remaining)
         local minTime = math.huge
         for _, hit in ipairs(hits) do
             local n = hit.normal

@@ -18745,12 +18745,12 @@ function lovex.aabb.sweep(moving, stationary, velocity) end
 ---@return lovex.math.Vec2|nil normal Hit normal; (0, 0) when starting strictly inside.
 function lovex.aabb.raycast(box, origin, direction, maxTime) end
 
----One swept body contact returned by lovex.aabb.Body:query. All hits are sorted by (time, internal creation serial). Query does not select a hit, resolve it, or move the body.
+---One swept contact returned by lovex.aabb.Body:sweep or lovex.aabb.World:sweep. All hits are sorted by (time, internal creation serial). Sweeping does not select a hit, resolve it, or move anything.
 ---@class lovex.aabb.SweepHit
 ---@field body lovex.aabb.Body The other body.
 ---@field time number Fraction of the displacement, in 0..1.
 ---@field normal? lovex.math.Vec2 Outward face normal when the contact is a unique face hit. Absent/nil for corner contacts and started overlaps.
----@field position lovex.math.Vec2 Moving body's top-left at time.
+---@field position lovex.math.Vec2 Moving body or swept box top-left at time.
 ---@field overlapX number Interval intersection length on x at time; 0 for a face boundary or corner.
 ---@field overlapY number Interval intersection length on y at time; 0 for a face boundary or corner.
 ---@field overlapMinX number Start of the projected x overlap interval in world coordinates; equals overlapMaxX at the contact coordinate when overlapX is 0.
@@ -18770,7 +18770,7 @@ function lovex.aabb.raycast(box, origin, direction, maxTime) end
 ---@field hits lovex.aabb.SweepHit[] Clustered hits in original array order.
 
 ---Merges the earliest cluster of SweepHit entries into one summary. timeDelta is an optional non-negative finite grouping window in displacement-fraction units (default 1e-9); hits with time <= minTime + timeDelta are clustered. Returns nil for an empty array. overlapX/overlapY are sums of the clustered hits' original overlap lengths. All supplied entries must have finite numeric time, overlapX and overlapY, a Vec2 position, and optional Vec2 normal / boolean startedOverlapping fields; malformed entries raise errors.
----@param hits lovex.aabb.SweepHit[] Hit array, normally from Body:query.
+---@param hits lovex.aabb.SweepHit[] Hit array, normally from Body:sweep or World:sweep.
 ---@param timeDelta? number Grouping window in 0..1 displacement-fraction units (>= 0, finite). Default 1e-9.
 ---@return lovex.aabb.MergedSweepHit|nil merged Merged summary, or nil when hits is empty.
 function lovex.aabb.mergeEarliest(hits, timeDelta) end
@@ -18801,6 +18801,13 @@ function LovexAabbWorld:getBodyCount() end
 ---@param mask? integer Layer mask to test; default 0xFFFFFFFF.
 ---@return lovex.aabb.Body[] bodies Matching bodies.
 function LovexAabbWorld:query(box, mask) end
+
+---Sweeps an arbitrary box through the world without inserting a body. Returns every enabled body whose layer intersects `mask` and whose closed box intersects the swept path, sorted by (time, internal creation serial). Initial touches and overlaps are reported at time 0. The mask defaults to 0xFFFFFFFF and is tested against other bodies' layers. Sweeping does not mutate the world or move anything; an arbitrary box with no matching bodies returns an empty array.
+---@param box lovex.aabb.AABB Moving box; not inserted into the world.
+---@param displacement lovex.math.Vec2 Displacement over the full sweep (t = 0..1).
+---@param mask? integer Layer mask to test; default 0xFFFFFFFF.
+---@return lovex.aabb.SweepHit[] hits All contacts sorted by time then creation serial.
+function LovexAabbWorld:sweep(box, displacement, mask) end
 
 ---Casts a ray against enabled bodies whose layer intersects `mask`. Returns the earliest hit body (ties broken by creation order), its outward hit normal, and the hit time parameter; returns nil when nothing is hit. `limit` defaults to 1 and is in units of `direction`; disabled bodies are filtered out.
 ---@param origin lovex.math.Vec2 Ray origin.
@@ -18895,7 +18902,7 @@ function LovexAabbBody:setBox(box) end
 ---@param displacement lovex.math.Vec2 Displacement over the full sweep (t = 0..1).
 ---@param mask? integer Override the moving body's mask for this query.
 ---@return lovex.aabb.SweepHit[] hits All contacts sorted by time then creation serial.
-function LovexAabbBody:query(displacement, mask) end
+function LovexAabbBody:sweep(displacement, mask) end
 
 ---Destroys this body, detaches it from its world, and clears its world reference. Idempotent.
 function LovexAabbBody:destroy() end

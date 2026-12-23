@@ -213,7 +213,7 @@ local function Screen()
             if remaining.x == 0 and remaining.y == 0 then
                 return
             end
-            local hits = body:query(remaining)
+            local hits = body:sweep(remaining)
             local minTime = math.huge
             for _, hit in ipairs(hits) do
                 local normal = hit.normal

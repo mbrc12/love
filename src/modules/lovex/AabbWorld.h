@@ -127,12 +127,13 @@ public:
 		bool startedOverlapping = false;
 	};
 
-	// Non-mutating swept query. Uses the body's own box for the sweep and tests the
-	// moving mask against other bodies' layers, like World::query. useMask overrides
-	// only the moving side's mask; other bodies' masks affect moves, not queries.
-	// Returns all bodies whose closed swept boxes intersect within [0, 1], sorted
-	// by (time, creation serial).
-	void queryBody(Body *body, double dx, double dy, bool useMask, uint32_t mask,
+	// Non-mutating swept queries against the world. sweepBody uses the body's own
+	// box and moving mask; sweep uses an arbitrary box and the supplied mask.
+	// Both test the moving mask against other bodies' layers and return every
+	// closed swept intersection in [0, 1], sorted by (time, creation serial).
+	void sweepBody(Body *body, double dx, double dy, bool useMask, uint32_t mask,
+		std::vector<SweepHit> &out);
+	void sweep(const Aabb &box, double dx, double dy, uint32_t mask,
 		std::vector<SweepHit> &out);
 
 	void query(const Aabb &box, uint32_t mask, std::vector<Body *> &out);
@@ -160,6 +161,9 @@ private:
 	};
 
 	Broadphase broadphase;
+
+	void sweepBox(const Aabb &box, double dx, double dy, uint32_t mask, const Body *ignore,
+		std::vector<SweepHit> &out);
 
 	void attach(Body *body);
 	void detach(Body *body);

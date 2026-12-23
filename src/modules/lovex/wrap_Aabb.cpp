@@ -617,6 +617,57 @@ int w_World_getBodyCount(lua_State *L)
 	return 1;
 }
 
+void pushSweepHits(lua_State *L, const std::vector<World::SweepHit> &hits)
+{
+	lua_createtable(L, (int) hits.size(), 0);
+	for (size_t i = 0; i < hits.size(); i++)
+	{
+		const World::SweepHit &hit = hits[i];
+		lua_createtable(L, 0, 8);
+		luax_pushtype(L, hit.body);
+		lua_setfield(L, -2, "body");
+		lua_pushnumber(L, hit.time);
+		lua_setfield(L, -2, "time");
+		if (hit.hasNormal)
+		{
+			pushVec2(L, Vec2(hit.nx, hit.ny));
+			lua_setfield(L, -2, "normal");
+		}
+		pushVec2(L, Vec2(hit.x, hit.y));
+		lua_setfield(L, -2, "position");
+		lua_pushnumber(L, hit.overlapX);
+		lua_setfield(L, -2, "overlapX");
+		lua_pushnumber(L, hit.overlapY);
+		lua_setfield(L, -2, "overlapY");
+		lua_pushnumber(L, hit.overlapMinX);
+		lua_setfield(L, -2, "overlapMinX");
+		lua_pushnumber(L, hit.overlapMaxX);
+		lua_setfield(L, -2, "overlapMaxX");
+		lua_pushnumber(L, hit.overlapMinY);
+		lua_setfield(L, -2, "overlapMinY");
+		lua_pushnumber(L, hit.overlapMaxY);
+		lua_setfield(L, -2, "overlapMaxY");
+		lua_pushboolean(L, hit.startedOverlapping);
+		lua_setfield(L, -2, "startedOverlapping");
+		lua_rawseti(L, -2, (int) i + 1);
+	}
+}
+
+int w_World_sweep(lua_State *L)
+{
+	World *world = checkWorld(L, 1);
+	const Aabb *box = checkRawAabb(L, 2);
+	const Vec2 *delta = checkVec2(L, 3);
+	uint32_t mask = 0xFFFFFFFFu;
+	if (lua_gettop(L) >= 4 && !lua_isnil(L, 4))
+		mask = readMask(L, 4);
+
+	std::vector<World::SweepHit> hits;
+	world->sweep(*box, delta->x, delta->y, mask, hits);
+	pushSweepHits(L, hits);
+	return 1;
+}
+
 int w_World_query(lua_State *L)
 {
 	World *world = checkWorld(L, 1);
@@ -839,7 +890,7 @@ int w_Body_destroy(lua_State *L)
 	return 0;
 }
 
-int w_Body_query(lua_State *L)
+int w_Body_sweep(lua_State *L)
 {
 	Body *body = checkLiveBody(L, 1);
 	const Vec2 *delta = checkVec2(L, 2);
@@ -852,40 +903,8 @@ int w_Body_query(lua_State *L)
 		return luaL_error(L, "Body is not attached to a World");
 
 	std::vector<World::SweepHit> hits;
-	world->queryBody(body, delta->x, delta->y, useMask, mask, hits);
-
-	lua_createtable(L, (int) hits.size(), 0);
-	for (size_t i = 0; i < hits.size(); i++)
-	{
-		const World::SweepHit &hit = hits[i];
-		lua_createtable(L, 0, 8);
-		luax_pushtype(L, hit.body);
-		lua_setfield(L, -2, "body");
-		lua_pushnumber(L, hit.time);
-		lua_setfield(L, -2, "time");
-		if (hit.hasNormal)
-		{
-			pushVec2(L, Vec2(hit.nx, hit.ny));
-			lua_setfield(L, -2, "normal");
-		}
-		pushVec2(L, Vec2(hit.x, hit.y));
-		lua_setfield(L, -2, "position");
-		lua_pushnumber(L, hit.overlapX);
-		lua_setfield(L, -2, "overlapX");
-		lua_pushnumber(L, hit.overlapY);
-		lua_setfield(L, -2, "overlapY");
-		lua_pushnumber(L, hit.overlapMinX);
-		lua_setfield(L, -2, "overlapMinX");
-		lua_pushnumber(L, hit.overlapMaxX);
-		lua_setfield(L, -2, "overlapMaxX");
-		lua_pushnumber(L, hit.overlapMinY);
-		lua_setfield(L, -2, "overlapMinY");
-		lua_pushnumber(L, hit.overlapMaxY);
-		lua_setfield(L, -2, "overlapMaxY");
-		lua_pushboolean(L, hit.startedOverlapping);
-		lua_setfield(L, -2, "startedOverlapping");
-		lua_rawseti(L, -2, (int) i + 1);
-	}
+	world->sweepBody(body, delta->x, delta->y, useMask, mask, hits);
+	pushSweepHits(L, hits);
 	return 1;
 }
 
@@ -1125,6 +1144,7 @@ const luaL_Reg worldFunctions[] = {
 	{"clear", w_World_clear},
 	{"getBodyCount", w_World_getBodyCount},
 	{"query", w_World_query},
+	{"sweep", w_World_sweep},
 	{"raycast", w_World_raycast},
 	{"debugDraw", w_World_debugDraw},
 	{0, 0}
@@ -1140,7 +1160,7 @@ const luaL_Reg bodyFunctions[] = {
 	{"setPosition", w_Body_setPosition},
 	{"setCenter", w_Body_setCenter},
 	{"setBox", w_Body_setBox},
-	{"query", w_Body_query},
+	{"sweep", w_Body_sweep},
 	{"destroy", w_Body_destroy},
 	{"isDestroyed", w_Body_isDestroyed},
 	{0, 0}

@@ -72,7 +72,7 @@ local function run(mode, count)
     bench("small sweeps 3k", function()
         for _ = 1, 3000 do
             local body = bodies[randomInt(1, count)]
-            body:query(Vec2(randomInt(-8, 8), randomInt(-8, 8)))
+            body:sweep(Vec2(randomInt(-8, 8), randomInt(-8, 8)))
         end
     end)
 
@@ -81,7 +81,7 @@ local function run(mode, count)
             local body = bodies[randomInt(1, count)]
             local dx = randomInt(500, 1500)
             local dy = (random() < 0.5 and -1 or 1) * dx
-            body:query(Vec2(dx, dy))
+            body:sweep(Vec2(dx, dy))
         end
     end)
 end
