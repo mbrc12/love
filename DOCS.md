@@ -54,7 +54,7 @@ Run from the repository root (`love/`):
 ./build/love --web my-game         # package to temp dir and serve locally until Ctrl-C
 ./build/love --web-build my-game out
 ./build/love --web my-game/aabb.lua  # standalone Lua packaging
-./build.sh smoke [suite|both]      # run smoke tests
+./build.sh tests [suite|both]      # run tests
 ```
 
 - Staged binary: `build/love`.

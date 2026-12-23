@@ -5,7 +5,7 @@
 #   ./build.sh desktop             same
 #   ./build.sh run [game]          run a game folder (default ./demos)
 #   ./build.sh web <game> [out]    package a game as an HTML5 page
-#   ./build.sh smoke [desktop|tiled|aabb|viewport|input|util|array|json|gui|imgui|render|tween|post|debug|graphics|sprite|anim|text|web|both]   run smoke checks
+#   ./build.sh tests [desktop|tiled|aabb|viewport|input|util|array|json|gui|imgui|render|tween|post|debug|graphics|sprite|anim|text|web|both]   run tests
 #
 # Artifacts, all of them in ./build/:
 #   build/love            the engine, runs against this machine's Homebrew libraries
@@ -88,26 +88,26 @@ web() {
     "$stage/love" --web-build "$@"
 }
 
-# --- smoke test ---------------------------------------------------------------------------
+# --- tests ---------------------------------------------------------------------------
 #
-# Desktop: runs demos/ with LOVE2D_SMOKE=1, which renders a frame, prints pixel statistics
+# Desktop: runs demos/ with LOVE2D_TEST=1, which renders a frame, prints pixel statistics
 # and quits, so no window is left behind.
 # Web: checks the packaged artifacts, then optionally screenshots them with agent-browser.
 # Neither needs a window server, but neither proves the Metal path is sound either.
-smoke() {
+tests() {
     local which="${1:-both}"
     local port="${PORT:-8099}"
-    local shot="${TMPDIR:-/tmp}/love-smoke.png"
-    local web_out="${TMPDIR:-/tmp}/love-smoke-web"
+    local shot="${TMPDIR:-/tmp}/love-test.png"
+    local web_out="${TMPDIR:-/tmp}/love-test-web"
 
     fail() { echo "FAIL: $*" >&2; exit 1; }
 
-    smoke_desktop() {
+    test_desktop() {
         local engine="$stage/love"
         [[ -x "$engine" ]] || fail "no engine yet: ./build.sh desktop"
         echo "== desktop: $engine"
         local out
-        out="$(LOVE2D_SMOKE=1 timeout 30 "$engine" "$src/demos" 2>&1 | grep SMOKE || true)"
+        out="$(LOVE2D_TEST=1 timeout 30 "$engine" "$src/demos" 2>&1 | grep TEST || true)"
         [[ -n "$out" ]] || fail "no screenshot statistics, the frame did not render"
         echo "$out"
         local lit
@@ -115,7 +115,7 @@ smoke() {
         awk -v lit="$lit" 'BEGIN { exit (lit > 0.05) ? 0 : 1 }' || fail "canvas is blank"
     }
 
-    smoke_tiled() {
+    test_tiled() {
         echo "== lovex.tiled: loading and drawing"
         local out
         if ! out="$(timeout 30 "$stage/love" "$src/tests/lovex-tiled" 2>&1)"; then
@@ -126,7 +126,7 @@ smoke() {
         echo "LOVEX_TILED_TEST_OK"
     }
 
-    smoke_aabb() {
+    test_aabb() {
         echo "== lovex.math and lovex.aabb: vectors, boxes, grid and bvh worlds"
         local out
         if ! out="$(timeout 30 "$stage/love" "$src/tests/lovex-aabb" 2>&1)"; then
@@ -137,7 +137,7 @@ smoke() {
         echo "LOVEX_AABB_TEST_OK"
     }
 
-    smoke_viewport() {
+    test_viewport() {
         echo "== lovex.viewport: canvas, camera, limits and transforms"
         local out
         if ! out="$(timeout 30 "$stage/love" --quit-on-error "$src/tests/lovex-viewport" 2>&1)"; then
@@ -148,7 +148,7 @@ smoke() {
         echo "LOVEX_VIEWPORT_TEST_OK"
     }
 
-    smoke_input() {
+    test_input() {
         echo "== lovex.input: actions, contexts, pointer"
         local out
         if ! out="$(timeout 30 "$stage/love" --quit-on-error "$src/tests/lovex-input" 2>&1)"; then
@@ -159,7 +159,7 @@ smoke() {
         echo "LOVEX_INPUT_TEST_OK"
     }
 
-    smoke_util() {
+    test_util() {
         echo "== lovex.math, lovex.util and lovex.random"
         local out
         if ! out="$(timeout 30 "$stage/love" --quit-on-error "$src/tests/lovex-util" 2>&1)"; then
@@ -170,7 +170,7 @@ smoke() {
         echo "LOVEX_UTIL_TEST_OK"
     }
 
-    smoke_render_draw() {
+    test_render_draw() {
         echo "== lovex.render.Draw: layers, placement, viewport stack, blend and compositing"
         local out
         if ! out="$(timeout 30 "$stage/love" --quit-on-error "$src/tests/lovex-render-draw" 2>&1)"; then
@@ -181,7 +181,7 @@ smoke() {
         echo "LOVEX_RENDER_DRAW_TEST_OK"
     }
 
-    smoke_render_screen() {
+    test_render_screen() {
         echo "== lovex.render.ScreenManager: canvases, lifecycle, transitions and pointer composition"
         local out
         if ! out="$(timeout 30 "$stage/love" --quit-on-error "$src/tests/lovex-render-screen" 2>&1)"; then
@@ -192,7 +192,7 @@ smoke() {
         echo "LOVEX_RENDER_SCREEN_TEST_OK"
     }
 
-    smoke_tween() {
+    test_tween() {
         echo "== lovex.tween: easing functions"
         local out
         if ! out="$(timeout 30 "$stage/love" --quit-on-error "$src/tests/lovex-tween" 2>&1)"; then
@@ -203,7 +203,7 @@ smoke() {
         echo "LOVEX_TWEEN_TEST_OK"
     }
 
-    smoke_post() {
+    test_post() {
         echo "== lovex.post: effects, custom shaders and chain canvases"
         local out
         if ! out="$(timeout 30 "$stage/love" --quit-on-error "$src/tests/lovex-post" 2>&1)"; then
@@ -214,7 +214,7 @@ smoke() {
         echo "LOVEX_POST_TEST_OK"
     }
 
-    smoke_sprite() {
+    test_sprite() {
         echo "== lovex.graphics.newSprite: frames, settings and transform composition"
         local out
         if ! out="$(timeout 30 "$stage/love" --quit-on-error "$src/tests/lovex-sprite" 2>&1)"; then
@@ -225,7 +225,7 @@ smoke() {
         echo "LOVEX_SPRITE_TEST_OK"
     }
 
-    smoke_anim() {
+    test_anim() {
         echo "== lovex.graphics.newClip: grid clips, sequences and time"
         local out
         if ! out="$(timeout 30 "$stage/love" --quit-on-error "$src/tests/lovex-anim" 2>&1)"; then
@@ -236,7 +236,7 @@ smoke() {
         echo "LOVEX_ANIM_TEST_OK"
     }
 
-    smoke_graphics() {
+    test_graphics() {
         echo "== lovex.graphics: ninepatch drawing"
         local out
         if ! out="$(timeout 30 "$stage/love" --quit-on-error "$src/tests/lovex-graphics" 2>&1)"; then
@@ -247,7 +247,7 @@ smoke() {
         echo "LOVEX_GRAPHICS_TEST_OK"
     }
 
-    smoke_text() {
+    test_text() {
         echo "== lovex.text: rich styled wrapping and RenderedText drawing"
         local out
         if ! out="$(timeout 30 "$stage/love" --quit-on-error "$src/tests/lovex-text" 2>&1)"; then
@@ -258,7 +258,7 @@ smoke() {
         echo "LOVEX_TEXT_TEST_OK"
     }
 
-    smoke_array() {
+    test_array() {
         echo "== lovex.array: typed, bool and vector arrays"
         local out
         if ! out="$(timeout 30 "$stage/love" --quit-on-error "$src/tests/lovex-array" 2>&1)"; then
@@ -269,7 +269,7 @@ smoke() {
         echo "LOVEX_ARRAY_TEST_OK"
     }
 
-    smoke_json() {
+    test_json() {
         echo "== lovex.json: strings, files, null and markers"
         local out
         if ! out="$(timeout 30 "$stage/love" --quit-on-error "$src/tests/lovex-json" 2>&1)"; then
@@ -280,7 +280,7 @@ smoke() {
         echo "LOVEX_JSON_TEST_OK"
     }
 
-    smoke_debug() {
+    test_debug() {
         echo "== lovex.debug: logging, spans, captures, REPL, UI and server lifecycle"
         local out
         if ! out="$(timeout 30 "$stage/love" --quit-on-error "$src/tests/lovex-debug" 2>&1)"; then
@@ -291,7 +291,7 @@ smoke() {
         echo "LOVEX_DEBUG_TEST_OK"
     }
 
-    smoke_gui_imgui() {
+    test_gui_imgui() {
         echo "== lovex.gui.imgui: context, widgets and screen-space rendering"
         local out
         if ! out="$(timeout 30 "$stage/love" --quit-on-error "$src/tests/lovex-gui-imgui" 2>&1)"; then
@@ -302,7 +302,7 @@ smoke() {
         echo "LOVEX_GUI_IMGUI_TEST_OK"
     }
 
-    smoke_gui_simple() {
+    test_gui_simple() {
         echo "== lovex.gui.simple: declarative rows, controls and values"
         local out
         if ! out="$(timeout 30 "$stage/love" --quit-on-error "$src/tests/lovex-gui-simple" 2>&1)"; then
@@ -313,7 +313,7 @@ smoke() {
         echo "LOVEX_GUI_SIMPLE_TEST_OK"
     }
 
-    smoke_web() {
+    test_web() {
         echo "== web: embedded packager"
         rm -rf "$web_out"
         "$stage/love" --web-build "$src/demos" "$web_out" >/dev/null
@@ -334,7 +334,7 @@ smoke() {
         unzip -l "$file_out/game.data" | grep -q 'main.lua' || fail "standalone Lua file was not packaged as main.lua"
         echo "standalone Lua packaging OK"
 
-        if [[ "${SMOKE_BROWSER:-0}" == "1" ]]; then
+        if [[ "${TEST_BROWSER:-0}" == "1" ]]; then
             command -v agent-browser >/dev/null || fail "agent-browser not installed"
             ( cd "$web_out" && exec python3 -m http.server "$port" >/dev/null 2>&1 ) &
             local server=$!
@@ -349,34 +349,34 @@ smoke() {
             echo "mean brightness: $mean (screenshot: $shot)"
             awk -v m="$mean" 'BEGIN { exit (m > 0.01) ? 0 : 1 }' || fail "page is black, the wasm build did not run"
         else
-            echo "browser check skipped; SMOKE_BROWSER=1 to screenshot it with agent-browser"
+            echo "browser check skipped; TEST_BROWSER=1 to screenshot it with agent-browser"
         fi
     }
 
     case "$which" in
-        desktop) smoke_desktop ;;
-        tiled) smoke_tiled ;;
-        aabb) smoke_aabb ;;
-        viewport) smoke_viewport ;;
-        input) smoke_input ;;
-        util) smoke_util ;;
-        tween) smoke_tween ;;
-        post) smoke_post ;;
-        debug) smoke_debug ;;
-        graphics) smoke_graphics ;;
-        sprite) smoke_sprite ;;
-        anim) smoke_anim ;;
-        text) smoke_text ;;
-        render) smoke_render_draw; smoke_render_screen ;;
-        render-draw) smoke_render_draw ;;
-        render-screen) smoke_render_screen ;;
-        array) smoke_array ;;
-        json) smoke_json ;;
-        imgui|gui-imgui) smoke_gui_imgui ;;
-        gui-simple|simple) smoke_gui_simple ;;
-        gui) smoke_gui_imgui; smoke_gui_simple ;;
-        web) smoke_web ;;
-        both) smoke_desktop; smoke_tiled; smoke_aabb; smoke_viewport; smoke_input; smoke_util; smoke_tween; smoke_post; smoke_debug; smoke_graphics; smoke_sprite; smoke_anim; smoke_text; smoke_render_draw; smoke_render_screen; smoke_array; smoke_json; smoke_gui_imgui; smoke_gui_simple; smoke_web ;;
+        desktop) test_desktop ;;
+        tiled) test_tiled ;;
+        aabb) test_aabb ;;
+        viewport) test_viewport ;;
+        input) test_input ;;
+        util) test_util ;;
+        tween) test_tween ;;
+        post) test_post ;;
+        debug) test_debug ;;
+        graphics) test_graphics ;;
+        sprite) test_sprite ;;
+        anim) test_anim ;;
+        text) test_text ;;
+        render) test_render_draw; test_render_screen ;;
+        render-draw) test_render_draw ;;
+        render-screen) test_render_screen ;;
+        array) test_array ;;
+        json) test_json ;;
+        imgui|gui-imgui) test_gui_imgui ;;
+        gui-simple|simple) test_gui_simple ;;
+        gui) test_gui_imgui; test_gui_simple ;;
+        web) test_web ;;
+        both) test_desktop; test_tiled; test_aabb; test_viewport; test_input; test_util; test_tween; test_post; test_debug; test_graphics; test_sprite; test_anim; test_text; test_render_draw; test_render_screen; test_array; test_json; test_gui_imgui; test_gui_simple; test_web ;;
         *) usage; exit 1 ;;
     esac
 
@@ -387,7 +387,7 @@ case "${1:-desktop}" in
     desktop) desktop ;;
     run) shift; run "$@" ;;
     web) shift; web "$@" ;;
-    smoke) shift; smoke "$@" ;;
+    tests) shift; tests "$@" ;;
     -h|--help|help) usage ;;
     *) echo "unknown argument: $1" >&2; usage; exit 1 ;;
 esac

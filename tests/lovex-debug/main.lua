@@ -143,7 +143,7 @@ function love.load()
 
     local logCountBefore = #lines
     local capture = dbg.startCapture({
-        name = "smoke",
+        name = "test",
         providers = { "player", "broken" },
         maxSamples = 4,
         includeLogs = true,
@@ -162,7 +162,7 @@ function love.load()
     expectError(function() capture:snapshot(5) end, "label must be a string")
     player.hp = 75
     local data = capture:getData()
-    assert(data.name == "smoke" and #data.samples >= 2)
+    assert(data.name == "test" and #data.samples >= 2)
     assert(data.samples[1].label == "start")
     assert(data.samples[1].values.player.x == 10)
     assert(data.samples[2].values.player.x == 25)
@@ -177,7 +177,7 @@ function love.load()
     assert(#data.traces >= 1)
     local summary = capture:getSummary()
     local finishedData = capture:getData()
-    assert(summary.id == capture:getId() and summary.name == "smoke")
+    assert(summary.id == capture:getId() and summary.name == "test")
     assert(summary.reason == "done" and summary.sampleCount == #finishedData.samples)
     assert(finishedData.samples[#finishedData.samples].label == "end")
     assert(dbg.getCapture(capture:getId()) ~= nil)

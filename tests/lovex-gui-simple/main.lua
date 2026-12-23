@@ -1,4 +1,4 @@
--- lovex.gui.simple smoke test: object lifecycle, forms, values, validation and separators.
+-- lovex.gui.simple test: object lifecycle, forms, values, validation and separators.
 
 local function expectError(fn, needle)
     local ok, err = pcall(fn)
@@ -49,7 +49,7 @@ function love.load()
 
     local sep = simple.separator()
     local form = {
-        "Simple GUI smoke",
+        "Simple GUI test",
         { "Status", "ready" },
         sep,
         { "Enabled", "checkbox", "enabled" },
@@ -66,7 +66,7 @@ function love.load()
         "Footer",
     }
 
-    local result = gui:form(form, { id = "main", title = "Simple smoke", x = 8, y = 8, width = 460, height = 420 })
+    local result = gui:form(form, { id = "main", title = "Simple test", x = 8, y = 8, width = 460, height = 420 })
     assert(result.enabled == false)
     assert(result.secondary == true)
     assert(result.alpha == 0)

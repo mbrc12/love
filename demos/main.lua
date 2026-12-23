@@ -1,4 +1,4 @@
--- Smoke test for a LÖVE 12 build. Runs on desktop and in the web builder.
+-- Test for a LÖVE 12 build. Runs on desktop and in the web builder.
 -- No dependencies on purpose, so a broken engine shows up as a black window.
 
 local t = 0
@@ -29,9 +29,9 @@ function love.load()
     love.graphics.setBackgroundColor(0.09, 0.10, 0.13)
     fillLines()
 
-    -- LOVE2D_SMOKE=1 renders one frame, reports pixel statistics and quits.
-    -- Used by smoke-test.sh to prove a build draws without opening a window for long.
-    if os.getenv("LOVE2D_SMOKE") then smokeIn = 0.5 end
+    -- LOVE2D_TEST=1 renders one frame, reports pixel statistics and quits.
+    -- Used by build.sh tests to prove a build draws without opening a window for long.
+    if os.getenv("LOVE2D_TEST") then testIn = 0.5 end
 end
 
 function love.update(dt)
@@ -40,10 +40,10 @@ function love.update(dt)
         fillLines()
     end
 
-    if smokeIn then
-        smokeIn = smokeIn - dt
-        if smokeIn <= 0 then
-            smokeIn = nil
+    if testIn then
+        testIn = testIn - dt
+        if testIn <= 0 then
+            testIn = nil
             love.graphics.captureScreenshot(function(imageData)
                 local pixels = imageData:getString()
                 local sum, lit, count = 0, 0, 0
@@ -53,7 +53,7 @@ function love.update(dt)
                     if v > 40 then lit = lit + 1 end
                     count = count + 1
                 end
-                print(("SMOKE mean=%.1f lit=%.2f"):format(sum / count / 3, lit / count))
+                print(("TEST mean=%.1f lit=%.2f"):format(sum / count / 3, lit / count))
                 love.event.quit()
             end)
         end

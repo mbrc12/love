@@ -1,4 +1,4 @@
--- lovex.gui.imgui smoke test: context lifecycle, widgets, and screen-space render path.
+-- lovex.gui.imgui test: context lifecycle, widgets, and screen-space render path.
 
 local function expectError(fn, needle)
     local ok, err = pcall(fn)
@@ -37,7 +37,7 @@ function love.load()
     local width, height = gui:getDisplaySize()
     assert(width > 0 and height > 0, "display size should follow the window")
 
-    gui:text("imgui smoke")
+    gui:text("imgui test")
     gui:textWrapped("wrapped text")
     gui:textColored({ r = 1, g = 0.5, b = 0.25, a = 1 }, "colored")
     gui:labelText("label", "value")
@@ -61,7 +61,7 @@ function love.load()
     gui:pushStyleColor("button", { 0.2, 0.4, 0.8, 1 })
     gui:popStyleColor()
 
-    local visible, open = gui:beginWindow("Smoke", {
+    local visible, open = gui:beginWindow("Test", {
         x = 8, y = 8, width = 320, height = 300, open = true,
         noResize = true, noCollapse = true, always = true,
     })

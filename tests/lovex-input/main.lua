@@ -1,4 +1,4 @@
--- lovex.input smoke test. Uses injected events so it needs no real devices.
+-- lovex.input test. Uses injected events so it needs no real devices.
 
 local input = lovex.input
 assert(type(input) == "table")
